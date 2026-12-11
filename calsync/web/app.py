@@ -1,6 +1,7 @@
 """Local web UI (spec §9). Bind to 127.0.0.1; expose with `tailscale serve`."""
 from __future__ import annotations
 
+import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,6 +20,17 @@ from ..sync import current_plan
 
 log = logging.getLogger(__name__)
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
+def _fromjson(value):
+    """Template helper: decode a JSON column, falling back to the raw value."""
+    try:
+        return json.loads(value) if isinstance(value, str) else value
+    except ValueError:
+        return value
+
+
+TEMPLATES.env.filters["fromjson"] = _fromjson
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -204,7 +216,8 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
     # activity / purge -------------------------------------------------
     @app.get("/activity", response_class=HTMLResponse)
     def activity(request: Request):
-        return render(request, "activity.html", runs=ctx.store.recent_runs(50), audit=ctx.store.recent_audit(300))
+        return render(request, "activity.html", runs=ctx.store.recent_runs(50), audit=ctx.store.recent_audit(300),
+                      cal_names={c.id: c.name for c in ctx.store.calendars()})
 
     @app.get("/purge", response_class=HTMLResponse)
     def purge_preview(request: Request, msg: str | None = None):

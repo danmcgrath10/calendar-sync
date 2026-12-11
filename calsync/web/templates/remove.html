@@ -1,6 +1,9 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2 style="margin-top:0">Remove “{{ row.name }}”</h2>
+<div class="card"><h2>Remove “{{ row.name }}”</h2>
 {% if error %}<p class="bad">{{ error }}</p>{% endif %}
 <p>This deletes <strong>{{ victims|length }}</strong> Busy copies (copies on this calendar, plus copies of its events on other calendars), then stops syncing it. Only events tagged as created by this install are touched.</p>
-<form method="post" action="/calendars/{{ row.id }}/remove"><input type="text" name="confirm" placeholder="type REMOVE"> <button class="danger">Remove</button></form></div>
+<form method="post" action="/calendars/{{ row.id }}/remove" class="confirm">
+  <input type="text" name="confirm" placeholder="type REMOVE" aria-label="Type REMOVE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+  <button class="danger" data-busy="Removing…">Remove</button></form>
+<div class="actions"><a class="btn" href="/calendars">Cancel</a></div></div>
 {% endblock %}

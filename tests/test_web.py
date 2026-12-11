@@ -82,3 +82,16 @@ def test_oauth_redirect_follows_access_host(client, monkeypatch):
     c.get("/accounts/connect", follow_redirects=False)
     c.get("/accounts/connect", headers={"host": "studio.tail1.ts.net", "tailscale-user-login": "danny@github"}, follow_redirects=False)
     assert seen == ["http://localhost:8787", "https://studio.tail1.ts.net"]
+
+
+def test_pages_render_mobile_friendly(client):
+    c, ctx, prov = client
+    h = {"origin": "http://localhost"}
+    c.post("/run", headers=h)
+    for path in ("/", "/calendars", "/activity", "/purge", "/calendars/1/remove", "/accounts/1/pick"):
+        r = c.get(path)
+        assert r.status_code == 200, path
+        assert 'name="viewport"' in r.text
+    # Audit log shows calendar names, not internal ids; run history decodes the planned summary.
+    assert "Family" in c.get("/activity").text
+    assert "insert 1" in c.get("/").text

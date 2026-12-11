@@ -1,8 +1,10 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2 style="margin-top:0">Pick calendars to sync</h2>
-<form method="post" action="/accounts/{{ account_id }}/pick"><table><tr><th></th><th>Calendar</th><th>Access</th></tr>
-{% for c in cals %}<tr><td><input type="checkbox" name="cal" value="{{ c.id }}" {{ 'checked disabled' if c.id in existing }}></td>
-<td>{{ c.summaryOverride or c.summary }}{% if c.primary %} <span class="pill muted">primary</span>{% endif %}</td>
-<td>{{ c.accessRole }}{% if c.accessRole not in ('owner','writer') %} <span class="warn">(source only)</span>{% endif %}</td></tr>{% endfor %}
-</table><p><button class="primary">Add selected</button></p></form></div>
+<div class="card"><h2>Pick calendars to sync</h2>
+<form method="post" action="/accounts/{{ account_id }}/pick"><ul class="list">
+{% for c in cals %}<li><label class="pick">
+  <input type="checkbox" name="cal" value="{{ c.id }}" {{ 'checked disabled' if c.id in existing }}>
+  <span class="meta"><strong>{{ c.summaryOverride or c.summary }}</strong>{% if c.primary %} <span class="pill muted">primary</span>{% endif %}
+    <span class="sub" style="display:block">{{ c.accessRole }}{% if c.accessRole not in ('owner','writer') %} · <span class="warn">source only</span>{% endif %}{% if c.id in existing %} · already added{% endif %}</span></span>
+</label></li>{% endfor %}
+</ul><div class="actions"><button class="primary">Add selected</button></div></form></div>
 {% endblock %}

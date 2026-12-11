@@ -1,29 +1,44 @@
 {% extends "base.html" %}{% block body %}
 <div class="card">
-  <h2 style="margin-top:0">Status</h2>
+  <h2>Status</h2>
   {% set last = runs[0] if runs else None %}
-  <p>Last run: {% if last %}{{ last.finished_at or last.started_at }} · <strong>{{ last.status }}</strong>{% if last.dry_run %} (dry-run){% endif %}{% else %}never{% endif %} · runs every {{ interval }} min</p>
-  <form method="post" action="/run" style="display:inline"><button class="primary">Run now</button></form>
-  <form method="post" action="/run" style="display:inline"><input type="hidden" name="allow_bulk" value="1"><button title="Bypass the circuit breaker for this run">Run with bulk allowed</button></form>
+  <p>Last run:
+  {% if last %}<time datetime="{{ last.finished_at or last.started_at }}">{{ last.finished_at or last.started_at }}</time> · <strong class="{{ 'bad' if last.status not in ('ok', 'running') }}">{{ last.status }}</strong>{% if last.dry_run %} <span class="muted">(dry-run)</span>{% endif %}{% else %}never{% endif %}</p>
+  <p class="muted">Runs every {{ interval }} min.</p>
+  <div class="actions">
+    <form method="post" action="/run"><button class="primary" data-busy="Running…">Run now</button></form>
+    <form method="post" action="/run"><input type="hidden" name="allow_bulk" value="1"><button data-busy="Running…" title="Bypass the circuit breaker for this run">Run with bulk allowed</button></form>
+  </div>
 </div>
 <div class="card">
-  <h2 style="margin-top:0">Mode</h2>
+  <h2>Mode</h2>
   {% if dry_run %}
   <p>Dry-run: runs read calendars and record what they <em>would</em> do. Nothing is written.</p>
-  <form method="post" action="/mode"><input type="hidden" name="mode" value="live"><input type="text" name="confirm" placeholder="type LIVE"> <button class="danger">Switch to live</button></form>
+  <form method="post" action="/mode" class="confirm"><input type="hidden" name="mode" value="live">
+    <input type="text" name="confirm" placeholder="type LIVE" aria-label="Type LIVE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <button class="danger">Switch to live</button></form>
   {% else %}
   <p class="bad">Live: runs write Busy copies to your calendars.</p>
-  <form method="post" action="/mode"><input type="hidden" name="mode" value="dry"><button>Switch to dry-run</button></form>
+  <form method="post" action="/mode" class="actions"><input type="hidden" name="mode" value="dry"><button>Switch to dry-run</button></form>
   {% endif %}
 </div>
 <div class="card">
-  <h2 style="margin-top:0">Pending plan <span class="muted" style="font-size:.8rem;font-weight:400">from cached state; next run re-pulls first</span></h2>
-  <p>{% for k, v in plan.summary().items() %}<span class="pill muted">{{ k }} {{ v }}</span> {% endfor %}</p>
-  {% if plan.actions %}<table><tr><th>Action</th><th>Calendar</th><th>Event</th></tr>
-  {% for a in plan.actions[:100] %}<tr><td>{{ a.__class__.__name__ }}</td><td>{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td><td><code>{{ a.event_id }}</code></td></tr>{% endfor %}
-  </table>{% if plan.actions|length > 100 %}<p class="muted">… {{ plan.actions|length - 100 }} more</p>{% endif %}{% endif %}
+  <h2>Pending plan <small>From cached state; the next run re-pulls first.</small></h2>
+  <div class="pills">{% for k, v in plan.summary().items() if v %}<span class="pill muted">{{ k }} {{ v }}</span>{% endfor %}</div>
+  {% if plan.actions %}<table class="stack"><thead><tr><th>Action</th><th>Calendar</th><th>Event</th></tr></thead><tbody>
+  {% for a in plan.actions[:100] %}<tr><td class="lead" data-label="Action">{{ a.__class__.__name__ }}</td><td data-label="Calendar">{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td><td data-label="Event"><code>{{ a.event_id }}</code></td></tr>{% endfor %}
+  </tbody></table>{% if plan.actions|length > 100 %}<p class="muted">… {{ plan.actions|length - 100 }} more</p>{% endif %}
+  {% else %}<p class="empty">Nothing to do.</p>{% endif %}
 </div>
-<div class="card"><h2 style="margin-top:0">Recent runs</h2><table><tr><th>Started</th><th>Mode</th><th>Status</th><th>Planned</th><th>Applied</th><th>Errors</th></tr>
-{% for r in runs %}<tr><td>{{ r.started_at }}</td><td>{{ 'dry' if r.dry_run else 'live' }}</td><td>{{ r.status }}</td><td><code>{{ r.planned }}</code></td><td>{{ r.applied }}</td><td class="{{ 'bad' if r.errors and r.errors != '[]' }}"><code>{{ r.errors }}</code></td></tr>{% endfor %}
-</table></div>
+<div class="card"><h2>Recent runs</h2>
+{% if runs %}<table class="stack"><thead><tr><th>Started</th><th>Mode</th><th>Status</th><th>Planned</th><th>Applied</th><th>Errors</th></tr></thead><tbody>
+{% for r in runs %}{% set has_err = r.errors and r.errors != '[]' %}<tr>
+<td class="lead" data-label="Started"><time datetime="{{ r.started_at }}">{{ r.started_at }}</time></td>
+<td data-label="Mode">{{ 'dry' if r.dry_run else 'live' }}</td>
+<td data-label="Status" class="{{ 'bad' if r.status not in ('ok', 'running') }}">{{ r.status }}</td>
+<td data-label="Planned">{% set pl = r.planned|fromjson %}{% if pl is mapping %}{% for k, v in pl.items() if v %}{{ k }} {{ v }}{{ ', ' if not loop.last }}{% else %}<span class="muted">nothing</span>{% endfor %}{% else %}<code>{{ r.planned }}</code>{% endif %}</td>
+<td data-label="Applied">{{ r.applied }}</td>
+<td data-label="Errors" class="{{ 'bad' if has_err }}">{% if has_err %}{% set errs = r.errors|fromjson %}<code>{{ errs|join('; ') if errs is sequence and errs is not string else errs }}</code>{% else %}<span class="muted">none</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="empty">No runs yet.</p>{% endif %}
+</div>
 {% endblock %}

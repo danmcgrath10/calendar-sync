@@ -1,5 +1,13 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2 style="margin-top:0">Audit log</h2><table><tr><th>Run</th><th>At</th><th>Action</th><th>Calendar</th><th>Event</th><th>Result</th></tr>
-{% for a in audit %}<tr><td>{{ a.run_id }}</td><td>{{ a.at }}</td><td>{{ a.action }}</td><td>{{ a.calendar_id }}</td><td><code>{{ a.event_id }}</code></td><td class="{{ 'bad' if a.result.startswith('error') or a.result.startswith('loop') }}">{{ a.result }}</td></tr>{% endfor %}
-</table></div>
+<div class="card"><h2>Audit log</h2>
+{% if audit %}<table class="stack log"><thead><tr><th>At</th><th>Run</th><th>Action</th><th>Calendar</th><th>Event</th><th>Result</th></tr></thead><tbody>
+{% for a in audit %}{% set bad = a.result and (a.result.startswith('error') or a.result.startswith('loop')) %}<tr>
+<td class="lead c-at" data-label="At"><time datetime="{{ a.at }}">{{ a.at }}</time></td>
+<td data-label="Run" class="c-run">#{{ a.run_id }}</td>
+<td data-label="Action" class="c-act">{{ a.action }}</td>
+<td data-label="Calendar" class="c-cal">{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td>
+<td data-label="Event" class="c-ev"><code>{{ a.event_id }}</code></td>
+<td data-label="Result" class="c-res {{ 'bad' if bad }}">{{ a.result }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="empty">Nothing logged yet.</p>{% endif %}
+</div>
 {% endblock %}

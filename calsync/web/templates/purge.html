@@ -1,7 +1,11 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2 style="margin-top:0">Delete everything calsync created</h2>
+<div class="card"><h2>Delete everything calsync created</h2>
 {% if error %}<p class="bad">{{ error }}</p>{% endif %}
 <p>Found <strong>{{ victims|length }}</strong> events tagged with this install's owner id across connected calendars. Nothing else is touched. Mode switches to dry-run afterwards so copies aren't recreated.</p>
-<table><tr><th>Calendar</th><th>Event</th></tr>{% for cal, eid in victims[:200] %}<tr><td>{{ cal_names.get(cal, cal) }}</td><td><code>{{ eid }}</code></td></tr>{% endfor %}</table>
-<form method="post" action="/purge" style="margin-top:1rem"><input type="text" name="confirm" placeholder="type DELETE"> <button class="danger">Purge</button></form></div>
+<form method="post" action="/purge" class="confirm">
+  <input type="text" name="confirm" placeholder="type DELETE" aria-label="Type DELETE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+  <button class="danger" data-busy="Purging…">Purge</button></form></div>
+{% if victims %}<div class="card"><h2>Events that would be deleted</h2>
+<table class="stack"><thead><tr><th>Calendar</th><th>Event</th></tr></thead><tbody>{% for cal, eid in victims[:200] %}<tr><td class="lead" data-label="Calendar">{{ cal_names.get(cal, cal) }}</td><td data-label="Event"><code>{{ eid }}</code></td></tr>{% endfor %}</tbody></table>
+{% if victims|length > 200 %}<p class="muted">… {{ victims|length - 200 }} more</p>{% endif %}</div>{% endif %}
 {% endblock %}

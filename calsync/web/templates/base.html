@@ -1,28 +1,146 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="calsync">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
 <title>calsync</title>
 <style>
-:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--bg:#fafafa;--card:#fff;--line:#e5e5ea;--accent:#0a66c2;--warn:#b45309;--bad:#b91c1c}
-@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--bg:#111;--card:#1c1c1e;--line:#2c2c2e;--accent:#4c9aff}}
-body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;color:var(--fg);background:var(--bg);margin:0}
-header{display:flex;gap:1.25rem;align-items:center;padding:.75rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
-header a{color:var(--fg);text-decoration:none}header a.brand{font-weight:650}
-main{max-width:980px;margin:1.5rem auto;padding:0 1.5rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem 1.25rem;margin-bottom:1rem}
-.pill{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.8rem;font-weight:600;border:1px solid currentColor}
-.dry{color:var(--accent)}.live{color:var(--bad)}.warn{color:var(--warn)}.bad{color:var(--bad)}.muted{color:var(--muted)}
-table{border-collapse:collapse;width:100%}td,th{padding:.4rem .5rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:.9rem}
-th{color:var(--muted);font-weight:500}button{font:inherit;padding:.35rem .8rem;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
-button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}button.danger{color:var(--bad);border-color:var(--bad)}
-input[type=text]{font:inherit;padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
-.msg{padding:.6rem 1rem;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent);margin-bottom:1rem}
-code{font-size:.85em}
+:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--bg:#f2f2f7;--card:#fff;--line:#e5e5ea;--accent:#0a66c2;--warn:#b45309;--bad:#b91c1c;--tap:44px;--r:12px;
+  --sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--sal:env(safe-area-inset-left);--sar:env(safe-area-inset-right)}
+@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--bg:#000;--card:#1c1c1e;--line:#38383a;--accent:#4c9aff;--warn:#f59e0b;--bad:#f87171}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;color:var(--fg);background:var(--bg);margin:0;-webkit-tap-highlight-color:transparent}
+a{color:var(--accent)}
+h2{margin:0 0 .75rem;font-size:1.15rem}
+h2 small{color:var(--muted);font-size:.8rem;font-weight:400;display:block;margin-top:.15rem}
+
+/* header + nav */
+header{position:sticky;top:0;z-index:10;display:flex;gap:.25rem 1rem;align-items:center;flex-wrap:wrap;
+  padding:calc(.5rem + var(--sat)) calc(1.25rem + var(--sar)) .5rem calc(1.25rem + var(--sal));
+  border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:saturate(180%) blur(16px);backdrop-filter:saturate(180%) blur(16px)}
+.brand{font-weight:650;color:var(--fg);text-decoration:none;font-size:1.05rem;min-height:var(--tap);display:flex;align-items:center}
+.mode{margin-left:auto;order:2}
+nav{display:flex;gap:.25rem;order:1}
+nav a{color:var(--muted);text-decoration:none;font-weight:500;min-height:var(--tap);display:flex;align-items:center;padding:0 .75rem;border-radius:8px}
+nav a[aria-current=page]{color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent)}
+main{max-width:980px;margin:1.25rem auto;padding:0 calc(1.25rem + var(--sar)) calc(1.5rem + var(--sab)) calc(1.25rem + var(--sal))}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.25rem;margin-bottom:1rem}
+.card.alert{border-color:var(--bad);color:var(--bad)}
+.pill{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.8rem;font-weight:600;border:1px solid currentColor;white-space:nowrap}
+.pills{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .75rem}
+.dry{color:var(--accent)}.live{color:var(--bad)}.warn{color:var(--warn)}.bad{color:var(--bad)}.muted{color:var(--muted)}.ok{color:inherit}
+.msg{padding:.75rem 1rem;border-radius:var(--r);background:color-mix(in srgb,var(--accent) 12%,transparent);margin-bottom:1rem;overflow-wrap:anywhere}
+code{font-size:.85em;overflow-wrap:anywhere;word-break:break-word}
+p{margin:.5rem 0}
+
+/* controls: 44px min tap targets, 16px text so iOS Safari doesn't zoom on focus */
+button,.btn{font:inherit;font-weight:500;min-height:var(--tap);padding:.5rem 1rem;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none;touch-action:manipulation}
+button:active,.btn:active{opacity:.7}
+button[disabled]{opacity:.55;cursor:progress}
+.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.danger{color:var(--bad);border-color:var(--bad)}
+input[type=text],select{font:inherit;font-size:16px;min-height:var(--tap);padding:.4rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);margin:0;flex:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.75rem}
+.confirm{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.confirm input{flex:1 1 12rem;max-width:20rem}
+
+/* tables */
+table{border-collapse:collapse;width:100%}
+td,th{padding:.5rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:.9rem}
+th{color:var(--muted);font-weight:500}
+tbody tr:last-child td{border-bottom:0}
+.empty{color:var(--muted);margin:.25rem 0}
+
+/* calendars + picker */
+.list{list-style:none;margin:0;padding:0}
+.list>li{padding:.75rem 0;border-top:1px solid var(--line)}
+.list>li:first-child{border-top:0;padding-top:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap}
+.cal-settings{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;margin-top:.5rem}
+.toggle{display:flex;align-items:center;gap:.6rem;min-height:var(--tap);cursor:pointer}
+.pick{display:flex;align-items:center;gap:.75rem;min-height:56px;padding:.25rem 0;cursor:pointer}
+.pick .meta{flex:1;min-width:0}
+.sub{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+
+/* phones */
+@media (max-width:640px){
+  body{font-size:16px}
+  header{padding-left:calc(1rem + var(--sal));padding-right:calc(1rem + var(--sar))}
+  nav{order:3;width:100%;margin:0 -.25rem;overflow-x:auto;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav a{flex:1;justify-content:center;padding:0 .5rem}
+  main{margin-top:.75rem;padding-left:calc(.75rem + var(--sal));padding-right:calc(.75rem + var(--sar))}
+  .card{padding:1rem;border-radius:14px}
+  .actions>form,.actions>form>button,.actions>.btn{flex:1 1 100%;width:100%}
+  .confirm input,.confirm button{flex:1 1 100%;max-width:none}
+  .cal-settings{flex-direction:column;align-items:stretch;gap:0}
+  .cal-settings select,.cal-settings button{width:100%}
+  .cal-settings button{margin-top:.5rem}
+  /* tables collapse to label/value cards */
+  table.stack thead{display:none}
+  table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
+  table.stack tr{padding:.6rem 0;border-bottom:1px solid var(--line)}
+  table.stack tbody tr:last-child{border-bottom:0}
+  table.stack td{border:0;padding:.15rem 0;display:flex;justify-content:space-between;gap:1rem;text-align:right;font-size:.9rem}
+  table.stack td::before{content:attr(data-label);color:var(--muted);text-align:left;flex:none}
+  table.stack td>*{min-width:0}
+  table.stack td.lead{text-align:left;font-weight:600;justify-content:flex-start}
+  table.stack td.lead::before{display:none}
+  /* audit log: three dense lines per entry instead of six label rows */
+  table.log tr{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"at at run" "act cal res" "ev ev ev";gap:.1rem .6rem}
+  table.log td{display:block;text-align:left}
+  table.log td::before{display:none}
+  table.log .c-at{grid-area:at}.log .c-run{grid-area:run;color:var(--muted)}.log .c-act{grid-area:act;font-weight:500}
+  table.log .c-cal{grid-area:cal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.log .c-res{grid-area:res;text-align:right}
+  table.log .c-ev{grid-area:ev;color:var(--muted)}
+}
 </style></head><body>
-<header><a class="brand" href="/">calsync</a><a href="/calendars">Calendars</a><a href="/activity">Activity</a><a href="/purge">Purge</a>
-<span style="margin-left:auto">{% if dry_run %}<span class="pill dry">DRY-RUN</span>{% else %}<span class="pill live">LIVE</span>{% endif %}</span></header>
+{% set path = request.url.path %}
+<header>
+  <a class="brand" href="/">calsync</a>
+  <nav>
+    <a href="/" {{ 'aria-current=page' if path == '/' }}>Status</a>
+    <a href="/calendars" {{ 'aria-current=page' if path.startswith('/calendars') or path.startswith('/accounts') }}>Calendars</a>
+    <a href="/activity" {{ 'aria-current=page' if path == '/activity' }}>Activity</a>
+    <a href="/purge" {{ 'aria-current=page' if path == '/purge' }}>Purge</a>
+  </nav>
+  <span class="mode">{% if dry_run %}<span class="pill dry">DRY-RUN</span>{% else %}<span class="pill live">LIVE</span>{% endif %}</span>
+</header>
 <main>
-{% if halted %}<div class="card bad"><strong>Sync halted:</strong> {{ halted }}
-<form method="post" action="/halt/clear" style="display:inline"><button>Clear halt</button></form></div>{% endif %}
-{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% if halted %}<div class="card alert"><strong>Sync halted:</strong> {{ halted }}
+<form method="post" action="/halt/clear" class="actions"><button>Clear halt</button></form></div>{% endif %}
+{% if msg %}<div class="msg" role="status">{{ msg }}</div>{% endif %}
 {% block body %}{% endblock %}
-</main></body></html>
+</main>
+<script>
+// Stored timestamps are UTC ISO-8601; show them in the viewer's local time, compactly.
+(function(){
+  var now=new Date(),day=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'}),
+      tm=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+  document.querySelectorAll('time[datetime]').forEach(function(el){
+    var d=new Date(el.getAttribute('datetime'));if(isNaN(d))return;
+    el.title=d.toLocaleString();
+    el.textContent=(d.toDateString()===now.toDateString()?'Today':day.format(d))+' '+tm.format(d);
+  });
+  // Runs are synchronous and can take a few seconds: stop double taps from queueing a second POST.
+  document.querySelectorAll('form[method=post]').forEach(function(f){
+    f.addEventListener('submit',function(e){
+      var b=e.submitter||f.querySelector('button');if(!b)return;
+      setTimeout(function(){b.disabled=true;if(b.dataset.busy){b.dataset.label=b.textContent;b.textContent=b.dataset.busy;}},0);
+    });
+  });
+  // Re-enable if the page comes back from the back/forward cache.
+  addEventListener('pageshow',function(e){if(e.persisted)document.querySelectorAll('button[disabled]').forEach(function(b){b.disabled=false;if(b.dataset.label)b.textContent=b.dataset.label;});});
+})();
+</script>
+</body></html>
