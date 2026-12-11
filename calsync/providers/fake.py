@@ -81,7 +81,7 @@ class FakeProvider:
             "originalStartTime": _suffix_to_start(suffix),
             "status": "confirmed",
             "summary": master.get("summary"),
-            "extendedProperties": copy.deepcopy(master.get("extendedProperties")),
+            # Deliberately untagged: the engine must not rely on tag inheritance.
         }
         self.events[cal][event_id] = inst
         return inst

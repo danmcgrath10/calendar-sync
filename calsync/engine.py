@@ -166,8 +166,12 @@ def plan_sync(install: str, calendars: list[Calendar], events: dict[int, list[di
     # Actual managed events owned by this install.
     actual: dict[tuple[int, str], dict] = {}
     for c in calendars:
-        for e in events.get(c.id, []):
-            if is_ours(e, install):
+        evs = events.get(c.id, [])
+        our_ids = {e["id"] for e in evs if is_ours(e, install)}
+        for e in evs:
+            # Instance exceptions of our copy series may come back without our tags
+            # (cancelled instances are minimal), so attribute them via their master.
+            if e["id"] in our_ids or e.get("recurringEventId") in our_ids:
                 actual[(c.id, e["id"])] = e
 
     inserts, updates, instances, deletes = [], [], [], []

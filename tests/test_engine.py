@@ -133,3 +133,21 @@ def test_unchanged_exception_patch_is_noop_once_applied():
                    recurringEventId="r", originalStartTime={"dateTime": "2026-12-21T17:00:00Z"})
     p = plan({1: [master, same_time]}, [A, B])
     assert p.summary()["patch_instance"] == 0
+
+
+def test_untagged_instance_exceptions_of_our_series_still_converge():
+    master = ev("r", start="2026-12-07T17:00:00Z", end="2026-12-07T18:00:00Z", recurrence=["RRULE:FREQ=WEEKLY"])
+    moved = ev("r_20261221T170000Z", start="2026-12-21T19:00:00Z", end="2026-12-21T20:00:00Z",
+               recurringEventId="r", originalStartTime={"dateTime": "2026-12-21T17:00:00Z"})
+    cancelled = {"id": "r_20270104T170000Z", "status": "cancelled", "recurringEventId": "r",
+                 "originalStartTime": {"dateTime": "2027-01-04T17:00:00Z"}}
+    series_copy = copy_body(INSTALL, A, master, B)
+    mid = series_copy["id"]
+    # What Google returns for our instance edits: no extendedProperties on either.
+    patched = {"id": f"{mid}_20261221T170000Z", "status": "confirmed", "recurringEventId": mid,
+               "start": {"dateTime": "2026-12-21T19:00:00Z"}, "end": {"dateTime": "2026-12-21T20:00:00Z"},
+               "originalStartTime": {"dateTime": "2026-12-21T17:00:00Z"}}
+    gone = {"id": f"{mid}_20270104T170000Z", "status": "cancelled", "recurringEventId": mid,
+            "originalStartTime": {"dateTime": "2027-01-04T17:00:00Z"}}
+    p = plan({1: [master, moved, cancelled], 2: [series_copy, patched, gone]}, [A, B])
+    assert len(p) == 0, p.actions
