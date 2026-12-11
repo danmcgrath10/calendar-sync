@@ -36,7 +36,9 @@ def main(argv: list[str] | None = None) -> int:
 
         from .web.app import create_app
 
-        uvicorn.run(create_app(ctx), host="127.0.0.1", port=ctx.settings.port, log_level="info")
+        # proxy_headers=False: tailscale serve connects from loopback with X-Forwarded-For;
+        # the loopback check must see the real peer, and identity comes from Tailscale-User-Login.
+        uvicorn.run(create_app(ctx), host="127.0.0.1", port=ctx.settings.port, log_level="info", proxy_headers=False)
         return 0
     if args.cmd == "run":
         dry = True if args.dry_run else False if args.live else None
