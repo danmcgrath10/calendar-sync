@@ -1,14 +1,31 @@
-# calsync: design (v1, Google-only)
+# calsync: a personal Reclaim (design, phase 1 in detail)
 
-Status: **draft for Danny's approval** · 2026-12-11
+Status: **draft for Danny's approval** · rev 2, 2026-12-11
 
-## 1. Intent
+## 0. Scope and roadmap
 
-Every connected calendar should show Danny's true availability. Each real event on one calendar gets copied to every other calendar as a private, opaque "Busy" block with no title, guests, location or description. It is a lightweight, personal version of Reclaim's Calendar Sync.
+The goal is now a personal, single-user Reclaim-style assistant. Calendar sync is the foundation and gets built first. Everything after it reuses the same pieces: accounts, the cached event model, tagged *managed events*, the Plan/WriteGuard executor, and purge.
 
-**Goals.** Two-way sync across N calendars. Correct handling of edits, moves, cancellations and recurrence. The whole future is covered. Runs every ~5 min. Has a web UI to add and remove calendars. Has dry-run mode and a one-command purge.
+| Phase | What | Why this order |
+|---|---|---|
+| **1. Sync** (detailed below) | Busy-block sync across Google calendars, web UI, dry-run, purge | Fixes the visible problem now, and builds every primitive later phases need |
+| **2. Availability core** | A unified free/busy model over all calendars, a combined week view in the UI, push notifications (`events.watch` through Tailscale Funnel) to get changes in seconds | The scheduler needs one accurate "when am I free" source and fast reaction to changes |
+| **3. Scheduler: habits, focus, buffers** | Flexible recurring blocks (lunch, gym, deep work) with an ideal time, an allowed window, min/max duration and a priority. Weekly focus-time targets. Automatic buffers before/after meetings and travel time. Blocks stay "free" while there's slack and turn "busy" as the day fills or the time gets close. | It's the biggest daily win and only needs phase 2 |
+| **4. Tasks** | A task list with duration, due date and chunking (min/max chunk size), auto-scheduled into open time and re-planned when things move. Optional importers later (Todoist, Linear, GitHub issues). | Same planner as phase 3, with deadlines added |
+| **5. Scheduling links** | A public booking page for specific durations and windows that respects habits and focus time | Needs a **public** endpoint (Tailscale Funnel or a small cloud front end), which is a new security surface, so it waits until the core is stable |
+| **6. Outlook** (Microsoft Graph) | An Outlook provider adapter for sync and availability | Only if or when you have an Outlook calendar to connect. It can move up if that's soon. |
+| **7. Smart meetings** | Recurring 1:1s and team meetings that you organize, rescheduled automatically when conflicts appear | Needs other people's free/busy, which is limited outside your own accounts. Lowest value for effort. |
 
-**Non-goals (v1).** Outlook (phase 2). Push notifications (phase 2). A combined free/busy view and smart scheduling (later). Multi-user.
+### What phase 1 builds so the later phases fit
+
+- **Managed events, not just "copies".** Every event the tool writes has a `kind` (`busy_copy`, later `habit`, `focus`, `buffer`, `task`, `booking`) and the same tag, deterministic id, audit trail and purge path. Loop prevention (§5) excludes *all* managed events from sync, so scheduled habits never get copied as if they were real meetings unless you choose that per kind.
+- **Availability service.** A pure function from the cached source events to busy intervals per calendar. Recurring masters are expanded locally (python-dateutil `rrulestr` over the master's `recurrence[]`, then exceptions applied from the cache) over the scheduler's horizon, typically 4–8 weeks. Copies stay mirrored series (Danny's decision, reconfirmed in rev 2). Expansion is only for computing availability, never for writing. The expansion is checked in tests against `events.instances` for the same series. Phase 1 uses it only for dry-run previews. Phases 2–5 build on it.
+- **Planner → Plan → Executor.** Sync is the first planner. The habit/task scheduler becomes a second planner that emits the same `Plan` actions into the same WriteGuard, with its own breaker limits. The scheduler starts greedy-by-priority, with OR-Tools CP-SAT reserved for later if greedy gets ugly.
+- **Provider interface** stays provider-neutral, ready for Graph.
+
+**Goals (phase 1).** Two-way sync across N calendars. Correct handling of edits, moves, cancellations and recurrence. Runs every ~5 min. Has a web UI to add and remove calendars. Has dry-run mode and a one-command purge.
+
+**Non-goals (phase 1).** Everything in phases 2–7. Multi-user.
 
 **Anti-goals (a failure even if it "works"):**
 - Copying a copy. Any loop or exponential fan-out counts.
@@ -21,7 +38,7 @@ Every connected calendar should show Danny's true availability. Each real event 
 | Topic | Decision | By |
 |---|---|---|
 | Hosting | Python service on the Mac Studio, under launchd | Danny (B) |
-| Recurrence | Mirror recurring series **as recurring series**, with per-instance overrides. No sync window. | Danny |
+| Recurrence | Mirror recurring series **as recurring series**, with per-instance overrides. No sync window. Reconfirmed after the move to Reclaim scope, so availability uses local expansion (§0). | Danny |
 | All-day events | Skipped by default. Configurable per calendar. | Danny |
 | Tentative / not yet answered | Copied | Danny / my call for needsAction |
 | OOO, Focus time, working location, birthdays | Skipped | Danny |
