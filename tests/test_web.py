@@ -70,3 +70,15 @@ def test_calendars_page_renders_and_saves(client):
     cal_id = ctx.store.calendars()[1].id
     c.post(f"/calendars/{cal_id}", data={"role": "source", "enabled": "1"}, headers={"origin": "http://localhost"})
     assert ctx.store.calendars()[1].role == "source" and not ctx.store.calendars()[1].skip_all_day
+
+
+def test_oauth_redirect_follows_access_host(client, monkeypatch):
+    c, ctx, _ = client
+    from calsync import auth
+
+    seen = []
+    monkeypatch.setattr(auth, "start_flow", lambda settings, base: (seen.append(base), ("https://accounts.google.com/x", "st", None))[1])
+    object.__setattr__(ctx.settings, "public_url", "https://studio.tail1.ts.net")
+    c.get("/accounts/connect", follow_redirects=False)
+    c.get("/accounts/connect", headers={"host": "studio.tail1.ts.net", "tailscale-user-login": "danny@github"}, follow_redirects=False)
+    assert seen == ["http://localhost:8787", "https://studio.tail1.ts.net"]

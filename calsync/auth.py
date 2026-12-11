@@ -62,26 +62,26 @@ def _client_config(settings: Settings) -> dict:
     return data.get("web") or data.get("installed")
 
 
-def redirect_uri(settings: Settings) -> str:
-    return settings.public_url.rstrip("/") + "/oauth/callback"
+def redirect_uri(base_url: str) -> str:
+    return base_url.rstrip("/") + "/oauth/callback"
 
 
-def start_flow(settings: Settings) -> tuple[str, str, str | None]:
-    """Return (authorization_url, state, code_verifier)."""
+def start_flow(settings: Settings, base_url: str) -> tuple[str, str, str | None]:
+    """Return (authorization_url, state, code_verifier). base_url: where the browser reached us."""
     from google_auth_oauthlib.flow import Flow
 
-    if settings.public_url.startswith("http://localhost") or settings.public_url.startswith("http://127.0.0.1"):
+    if base_url.startswith("http://localhost") or base_url.startswith("http://127.0.0.1"):
         os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
-    flow = Flow.from_client_secrets_file(str(settings.client_secret_path), scopes=SCOPES, redirect_uri=redirect_uri(settings))
+    flow = Flow.from_client_secrets_file(str(settings.client_secret_path), scopes=SCOPES, redirect_uri=redirect_uri(base_url))
     url, state = flow.authorization_url(access_type="offline", prompt="consent select_account", include_granted_scopes="false")
     return url, state, getattr(flow, "code_verifier", None)
 
 
-def finish_flow(settings: Settings, state: str, code_verifier: str | None, authorization_response: str):
+def finish_flow(settings: Settings, base_url: str, state: str, code_verifier: str | None, authorization_response: str):
     from google_auth_oauthlib.flow import Flow
 
     flow = Flow.from_client_secrets_file(str(settings.client_secret_path), scopes=SCOPES, state=state,
-                                         redirect_uri=redirect_uri(settings))
+                                         redirect_uri=redirect_uri(base_url))
     if code_verifier:
         flow.code_verifier = code_verifier
     flow.fetch_token(authorization_response=authorization_response)

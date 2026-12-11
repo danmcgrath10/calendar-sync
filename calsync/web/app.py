@@ -24,7 +24,14 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: set[str] = LOOPBACK) -> FastAPI:
-    pending_oauth: dict[str, str | None] = {}
+    pending_oauth: dict[str, tuple[str, str | None]] = {}
+
+    def base_url(request: Request) -> str:
+        """OAuth redirect base: localhost when used on the Mac itself, else the public (tailnet) URL."""
+        host = urlsplit("//" + (request.headers.get("host") or "")).hostname or ""
+        if host in LOCAL_HOSTS:
+            return f"http://localhost:{ctx.settings.port}"
+        return ctx.settings.public_url
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -143,12 +150,13 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
 
     # OAuth ------------------------------------------------------------
     @app.get("/accounts/connect")
-    def connect():
+    def connect(request: Request):
+        base = base_url(request)
         try:
-            url, state, verifier = auth.start_flow(ctx.settings)
+            url, state, verifier = auth.start_flow(ctx.settings, base)
         except FileNotFoundError as exc:
             return back("/calendars", str(exc))
-        pending_oauth[state] = verifier
+        pending_oauth[state] = (base, verifier)
         return RedirectResponse(url, status_code=303)
 
     @app.get("/oauth/callback")
@@ -158,9 +166,9 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
             return back("/calendars", f"Google returned '{error}'{hint}.")
         if state not in pending_oauth:
             raise HTTPException(400, "unknown OAuth state")
-        verifier = pending_oauth.pop(state)
-        callback_url = auth.redirect_uri(ctx.settings) + "?" + request.url.query
-        creds = auth.finish_flow(ctx.settings, state, verifier, callback_url)
+        base, verifier = pending_oauth.pop(state)
+        callback_url = auth.redirect_uri(base) + "?" + request.url.query
+        creds = auth.finish_flow(ctx.settings, base, state, verifier, callback_url)
         if not creds.refresh_token:
             return back("/calendars", "Google returned no refresh token; remove the app's access at myaccount.google.com/permissions and retry.")
         from ..providers.google import GoogleProvider
