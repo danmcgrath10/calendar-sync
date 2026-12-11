@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>calsync</title>
+<style>
+:root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--bg:#fafafa;--card:#fff;--line:#e5e5ea;--accent:#0a66c2;--warn:#b45309;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--muted:#a1a1a6;--bg:#111;--card:#1c1c1e;--line:#2c2c2e;--accent:#4c9aff}}
+body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;color:var(--fg);background:var(--bg);margin:0}
+header{display:flex;gap:1.25rem;align-items:center;padding:.75rem 1.5rem;border-bottom:1px solid var(--line);background:var(--card)}
+header a{color:var(--fg);text-decoration:none}header a.brand{font-weight:650}
+main{max-width:980px;margin:1.5rem auto;padding:0 1.5rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem 1.25rem;margin-bottom:1rem}
+.pill{display:inline-block;padding:.1rem .55rem;border-radius:99px;font-size:.8rem;font-weight:600;border:1px solid currentColor}
+.dry{color:var(--accent)}.live{color:var(--bad)}.warn{color:var(--warn)}.bad{color:var(--bad)}.muted{color:var(--muted)}
+table{border-collapse:collapse;width:100%}td,th{padding:.4rem .5rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:.9rem}
+th{color:var(--muted);font-weight:500}button{font:inherit;padding:.35rem .8rem;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}button.danger{color:var(--bad);border-color:var(--bad)}
+input[type=text]{font:inherit;padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.msg{padding:.6rem 1rem;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent);margin-bottom:1rem}
+code{font-size:.85em}
+</style></head><body>
+<header><a class="brand" href="/">calsync</a><a href="/calendars">Calendars</a><a href="/activity">Activity</a><a href="/purge">Purge</a>
+<span style="margin-left:auto">{% if dry_run %}<span class="pill dry">DRY-RUN</span>{% else %}<span class="pill live">LIVE</span>{% endif %}</span></header>
+<main>
+{% if halted %}<div class="card bad"><strong>Sync halted:</strong> {{ halted }}
+<form method="post" action="/halt/clear" style="display:inline"><button>Clear halt</button></form></div>{% endif %}
+{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% block body %}{% endblock %}
+</main></body></html>

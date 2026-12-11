@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<div class="card"><h2 style="margin-top:0">Audit log</h2><table><tr><th>Run</th><th>At</th><th>Action</th><th>Calendar</th><th>Event</th><th>Result</th></tr>
+{% for a in audit %}<tr><td>{{ a.run_id }}</td><td>{{ a.at }}</td><td>{{ a.action }}</td><td>{{ a.calendar_id }}</td><td><code>{{ a.event_id }}</code></td><td class="{{ 'bad' if a.result.startswith('error') or a.result.startswith('loop') }}">{{ a.result }}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

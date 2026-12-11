@@ -1,0 +1,218 @@
+"""Local web UI (spec §9). Bind to 127.0.0.1; expose with `tailscale serve`."""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from .. import auth
+from ..context import Context
+from ..lock import Busy
+from ..purge import purge
+from ..sync import current_plan
+
+log = logging.getLogger(__name__)
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: set[str] = LOOPBACK) -> FastAPI:
+    pending_oauth: dict[str, str | None] = {}
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        sched = None
+        if start_scheduler:
+            from apscheduler.schedulers.background import BackgroundScheduler
+
+            def tick():
+                try:
+                    ctx.run()
+                except Busy:
+                    log.info("skip tick: run in progress")
+                except Exception:
+                    log.exception("scheduled run failed")
+
+            sched = BackgroundScheduler()
+            sched.add_job(tick, "interval", minutes=ctx.settings.interval_minutes, id="sync", max_instances=1, coalesce=True)
+            sched.start()
+        yield
+        if sched:
+            sched.shutdown(wait=False)
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        client = request.client.host if request.client else ""
+        if client not in trusted_clients:
+            return HTMLResponse("forbidden: not loopback", status_code=403)
+        host = urlsplit("//" + (request.headers.get("host") or "")).hostname or ""
+        ts_user = request.headers.get("tailscale-user-login")
+        if ts_user is not None:
+            if ts_user not in ctx.settings.allowed_users:
+                return HTMLResponse("forbidden: tailscale user not allowed", status_code=403)
+        elif host not in LOCAL_HOSTS:
+            return HTMLResponse("forbidden: missing tailscale identity", status_code=403)
+        if request.method not in ("GET", "HEAD"):
+            origin = request.headers.get("origin") or request.headers.get("referer") or ""
+            if urlsplit(origin).netloc != request.headers.get("host"):
+                return HTMLResponse("forbidden: cross-origin POST", status_code=403)
+        return await call_next(request)
+
+    def render(request: Request, name: str, **kw):
+        return TEMPLATES.TemplateResponse(request, name, {"dry_run": ctx.store.dry_run, "halted": ctx.store.get_setting("halted"), **kw})
+
+    def back(path: str = "/", msg: str | None = None):
+        from urllib.parse import quote
+
+        return RedirectResponse(path + (f"?msg={quote(msg)}" if msg else ""), status_code=303)
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request, msg: str | None = None):
+        plan = current_plan(ctx.store)
+        return render(request, "index.html", plan=plan, runs=ctx.store.recent_runs(10), msg=msg,
+                      cal_names={c.id: c.name for c in ctx.store.calendars()}, interval=ctx.settings.interval_minutes)
+
+    @app.post("/run")
+    async def run_now(allow_bulk: str = Form("")):
+        try:
+            r = await run_in_threadpool(ctx.run, allow_bulk=bool(allow_bulk))
+        except Busy:
+            return back("/", "A run is already in progress.")
+        label = "Dry run" if r.dry_run else "Run"
+        return back("/", f"{label} done: planned {r.planned}, applied {r.applied}, errors {len(r.errors)}" + (f" — {r.errors[0]}" if r.errors else ""))
+
+    @app.post("/mode")
+    def set_mode(mode: str = Form(...), confirm: str = Form("")):
+        if mode == "live":
+            if confirm.strip() != "LIVE":
+                return back("/", "Type LIVE to switch to live mode.")
+            ctx.store.set_setting("dry_run", "0")
+        else:
+            ctx.store.set_setting("dry_run", "1")
+        return back("/", f"Mode set to {mode}.")
+
+    @app.post("/halt/clear")
+    def clear_halt():
+        ctx.store.set_setting("halted", None)
+        return back("/", "Halt cleared.")
+
+    # calendars --------------------------------------------------------
+    @app.get("/calendars", response_class=HTMLResponse)
+    def calendars(request: Request, msg: str | None = None):
+        return render(request, "calendars.html", rows=ctx.store.calendar_rows(), accounts=ctx.store.accounts(), msg=msg)
+
+    @app.post("/calendars/{cal_id}")
+    def edit_calendar(cal_id: int, role: str = Form(...), enabled: str = Form(""), skip_all_day: str = Form(""),
+                      trust_all_events: str = Form("")):
+        if role not in ("source", "target", "both"):
+            raise HTTPException(400, "bad role")
+        ctx.store.update_calendar(cal_id, role=role, enabled=int(bool(enabled)), skip_all_day=int(bool(skip_all_day)),
+                                  trust_all_events=int(bool(trust_all_events)))
+        return back("/calendars", "Saved. Changes apply on the next run (preview on the dashboard).")
+
+    @app.get("/calendars/{cal_id}/remove", response_class=HTMLResponse)
+    def remove_preview(request: Request, cal_id: int):
+        row = next((r for r in ctx.store.calendar_rows() if r["id"] == cal_id), None)
+        if row is None:
+            raise HTTPException(404)
+        try:
+            victims = purge(ctx.store, ctx.provider, ctx.settings, calendar_id=cal_id, dry_run=True)
+            error = None
+        except Exception as exc:
+            victims, error = [], str(exc)
+        return render(request, "remove.html", row=row, victims=victims, error=error)
+
+    @app.post("/calendars/{cal_id}/remove")
+    def remove(cal_id: int, confirm: str = Form("")):
+        if confirm.strip() != "REMOVE":
+            return back(f"/calendars/{cal_id}/remove", "Type REMOVE to confirm.")
+        deleted = purge(ctx.store, ctx.provider, ctx.settings, calendar_id=cal_id, dry_run=ctx.store.dry_run)
+        if ctx.store.dry_run:
+            return back("/calendars", f"Dry-run mode: would delete {len(deleted)} copies; calendar kept. Switch to live to remove.")
+        ctx.store.remove_calendar(cal_id)
+        return back("/calendars", f"Removed calendar and deleted {len(deleted)} copies.")
+
+    # OAuth ------------------------------------------------------------
+    @app.get("/accounts/connect")
+    def connect():
+        try:
+            url, state, verifier = auth.start_flow(ctx.settings)
+        except FileNotFoundError as exc:
+            return back("/calendars", str(exc))
+        pending_oauth[state] = verifier
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/oauth/callback")
+    def oauth_callback(request: Request, state: str = "", error: str | None = None):
+        if error:
+            hint = " (your Workspace admin likely blocks third-party apps)" if error in ("admin_policy_enforced", "access_denied") else ""
+            return back("/calendars", f"Google returned '{error}'{hint}.")
+        if state not in pending_oauth:
+            raise HTTPException(400, "unknown OAuth state")
+        verifier = pending_oauth.pop(state)
+        callback_url = auth.redirect_uri(ctx.settings) + "?" + request.url.query
+        creds = auth.finish_flow(ctx.settings, state, verifier, callback_url)
+        if not creds.refresh_token:
+            return back("/calendars", "Google returned no refresh token; remove the app's access at myaccount.google.com/permissions and retry.")
+        from ..providers.google import GoogleProvider
+
+        provider = GoogleProvider(creds)
+        cal_list = provider.list_calendars()
+        email = next((c["id"] for c in cal_list if c.get("primary")), None)
+        if not email:
+            return back("/calendars", "Could not determine the account's primary calendar.")
+        ctx.tokens.set(email, creds.refresh_token)
+        account_id = ctx.store.upsert_account("google", email)
+        ctx.forget_provider(account_id)
+        return back(f"/accounts/{account_id}/pick")
+
+    @app.get("/accounts/{account_id}/pick", response_class=HTMLResponse)
+    def pick(request: Request, account_id: int):
+        existing = {r["provider_cal_id"] for r in ctx.store.calendar_rows() if r["account_id"] == account_id}
+        cals = ctx.provider(account_id).list_calendars()
+        return render(request, "pick.html", account_id=account_id, cals=cals, existing=existing)
+
+    @app.post("/accounts/{account_id}/pick")
+    async def pick_save(request: Request, account_id: int):
+        form = await request.form()
+        chosen = set(form.getlist("cal"))
+        cals = {c["id"]: c for c in ctx.provider(account_id).list_calendars()}
+        for pid in chosen & set(cals):
+            c = cals[pid]
+            writable = c.get("accessRole") in ("owner", "writer")
+            ctx.store.add_calendar(account_id, pid, c.get("summaryOverride") or c.get("summary", pid), c.get("accessRole", "reader"),
+                                   role="both" if writable else "source", trust_all_events=bool(c.get("primary")))
+        return back("/calendars", f"Added {len(chosen)} calendar(s). Preview the plan on the dashboard before the next run.")
+
+    # activity / purge -------------------------------------------------
+    @app.get("/activity", response_class=HTMLResponse)
+    def activity(request: Request):
+        return render(request, "activity.html", runs=ctx.store.recent_runs(50), audit=ctx.store.recent_audit(300))
+
+    @app.get("/purge", response_class=HTMLResponse)
+    def purge_preview(request: Request, msg: str | None = None):
+        try:
+            victims, error = purge(ctx.store, ctx.provider, ctx.settings, dry_run=True), None
+        except Exception as exc:
+            victims, error = [], str(exc)
+        return render(request, "purge.html", victims=victims, error=error, msg=msg,
+                      cal_names={c.id: c.name for c in ctx.store.calendars()})
+
+    @app.post("/purge")
+    def purge_all(confirm: str = Form("")):
+        if confirm.strip() != "DELETE":
+            return back("/purge", "Type DELETE to confirm.")
+        ctx.store.set_setting("dry_run", "1")  # stop syncing so copies don't come straight back
+        deleted = purge(ctx.store, ctx.provider, ctx.settings, dry_run=False)
+        return back("/", f"Purged {len(deleted)} copies. Mode switched to dry-run so they aren't recreated.")
+
+    return app

@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<div class="card"><h2 style="margin-top:0">Accounts</h2>
+<table><tr><th>Account</th><th>Status</th></tr>
+{% for a in accounts %}<tr><td>{{ a.email }}</td><td class="{{ 'bad' if a.status != 'ok' }}">{{ a.status }}{% if a.last_error %} · {{ a.last_error }}{% endif %} · <a href="/accounts/{{ a.id }}/pick">pick calendars</a></td></tr>{% endfor %}
+</table><p><a href="/accounts/connect"><button class="primary">+ Connect Google account</button></a></p></div>
+<div class="card"><h2 style="margin-top:0">Calendars</h2>
+<table><tr><th>Calendar</th><th>Access</th><th>Settings</th><th></th></tr>
+{% for c in rows %}<tr>
+<td><strong>{{ c.name }}</strong><br><span class="muted">{{ c.account_email }}</span>{% if c.last_error %}<br><span class="bad">{{ c.last_error }}</span>{% endif %}</td>
+<td>{{ c.access_role }}{% if c.access_role not in ('owner','writer') %}<br><span class="warn">source only</span>{% endif %}</td>
+<td><form method="post" action="/calendars/{{ c.id }}">
+<select name="role">{% for r in ('both','source','target') %}<option value="{{ r }}" {{ 'selected' if c.role == r }}>{{ r }}</option>{% endfor %}</select>
+<label><input type="checkbox" name="enabled" value="1" {{ 'checked' if c.enabled }}> enabled</label>
+<label><input type="checkbox" name="skip_all_day" value="1" {{ 'checked' if c.skip_all_day }}> skip all-day</label>
+<label title="Copy events without attendees even if someone else created them"><input type="checkbox" name="trust_all_events" value="1" {{ 'checked' if c.trust_all_events }}> trust all events</label>
+<button>Save</button></form></td>
+<td><a href="/calendars/{{ c.id }}/remove">remove…</a></td></tr>{% endfor %}
+</table></div>
+{% endblock %}

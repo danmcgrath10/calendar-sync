@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">Status</h2>
+  {% set last = runs[0] if runs else None %}
+  <p>Last run: {% if last %}{{ last.finished_at or last.started_at }} · <strong>{{ last.status }}</strong>{% if last.dry_run %} (dry-run){% endif %}{% else %}never{% endif %} · runs every {{ interval }} min</p>
+  <form method="post" action="/run" style="display:inline"><button class="primary">Run now</button></form>
+  <form method="post" action="/run" style="display:inline"><input type="hidden" name="allow_bulk" value="1"><button title="Bypass the circuit breaker for this run">Run with bulk allowed</button></form>
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Mode</h2>
+  {% if dry_run %}
+  <p>Dry-run: runs read calendars and record what they <em>would</em> do. Nothing is written.</p>
+  <form method="post" action="/mode"><input type="hidden" name="mode" value="live"><input type="text" name="confirm" placeholder="type LIVE"> <button class="danger">Switch to live</button></form>
+  {% else %}
+  <p class="bad">Live: runs write Busy copies to your calendars.</p>
+  <form method="post" action="/mode"><input type="hidden" name="mode" value="dry"><button>Switch to dry-run</button></form>
+  {% endif %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Pending plan <span class="muted" style="font-size:.8rem;font-weight:400">from cached state; next run re-pulls first</span></h2>
+  <p>{% for k, v in plan.summary().items() %}<span class="pill muted">{{ k }} {{ v }}</span> {% endfor %}</p>
+  {% if plan.actions %}<table><tr><th>Action</th><th>Calendar</th><th>Event</th></tr>
+  {% for a in plan.actions[:100] %}<tr><td>{{ a.__class__.__name__ }}</td><td>{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td><td><code>{{ a.event_id }}</code></td></tr>{% endfor %}
+  </table>{% if plan.actions|length > 100 %}<p class="muted">… {{ plan.actions|length - 100 }} more</p>{% endif %}{% endif %}
+</div>
+<div class="card"><h2 style="margin-top:0">Recent runs</h2><table><tr><th>Started</th><th>Mode</th><th>Status</th><th>Planned</th><th>Applied</th><th>Errors</th></tr>
+{% for r in runs %}<tr><td>{{ r.started_at }}</td><td>{{ 'dry' if r.dry_run else 'live' }}</td><td>{{ r.status }}</td><td><code>{{ r.planned }}</code></td><td>{{ r.applied }}</td><td class="{{ 'bad' if r.errors and r.errors != '[]' }}"><code>{{ r.errors }}</code></td></tr>{% endfor %}
+</table></div>
+{% endblock %}

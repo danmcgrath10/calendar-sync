@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<div class="card"><h2 style="margin-top:0">Delete everything calsync created</h2>
+{% if error %}<p class="bad">{{ error }}</p>{% endif %}
+<p>Found <strong>{{ victims|length }}</strong> events tagged with this install's owner id across connected calendars. Nothing else is touched. Mode switches to dry-run afterwards so copies aren't recreated.</p>
+<table><tr><th>Calendar</th><th>Event</th></tr>{% for cal, eid in victims[:200] %}<tr><td>{{ cal_names.get(cal, cal) }}</td><td><code>{{ eid }}</code></td></tr>{% endfor %}</table>
+<form method="post" action="/purge" style="margin-top:1rem"><input type="text" name="confirm" placeholder="type DELETE"> <button class="danger">Purge</button></form></div>
+{% endblock %}
