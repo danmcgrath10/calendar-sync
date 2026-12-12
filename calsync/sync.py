@@ -30,8 +30,14 @@ def refresh_calendars(store: Store, providers: ProviderFactory) -> None:
         entry = by_account.get(cal.account_id, {}).get(cal.provider_cal_id)
         if cal.account_id in by_account and entry is None:
             store.update_calendar(cal.id, access_role="none", last_error="calendar no longer visible to account")
-        elif entry is not None and entry.get("accessRole") != cal.access_role:
-            store.update_calendar(cal.id, access_role=entry["accessRole"])
+        elif entry is not None:
+            changes = {}
+            if entry.get("accessRole") != cal.access_role:
+                changes["access_role"] = entry["accessRole"]
+            if entry.get("backgroundColor") and entry["backgroundColor"] != cal.color:
+                changes["color"] = entry["backgroundColor"]
+            if changes:
+                store.update_calendar(cal.id, **changes)
 
 
 def pull(store: Store, providers: ProviderFactory) -> None:

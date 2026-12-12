@@ -1,13 +1,22 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2>Audit log</h2>
-{% if audit %}<table class="stack log"><thead><tr><th>At</th><th>Run</th><th>Action</th><th>Calendar</th><th>Event</th><th>Result</th></tr></thead><tbody>
-{% for a in audit %}{% set bad = a.result and (a.result.startswith('error') or a.result.startswith('loop')) %}<tr>
-<td class="lead c-at" data-label="At"><time datetime="{{ a.at }}">{{ a.at }}</time></td>
-<td data-label="Run" class="c-run">#{{ a.run_id }}</td>
-<td data-label="Action" class="c-act">{{ a.action }}</td>
-<td data-label="Calendar" class="c-cal">{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td>
-<td data-label="Event" class="c-ev"><code>{{ a.event_id }}</code></td>
-<td data-label="Result" class="c-res {{ 'bad' if bad }}">{{ a.result }}</td></tr>{% endfor %}
-</tbody></table>{% else %}<p class="empty">Nothing logged yet.</p>{% endif %}
-</div>
+<section>
+  <h1>Activity</h1>
+  <p class="quiet">Every copy calsync added, changed or removed, newest first. Checks that changed nothing aren't listed.</p>
+</section>
+{% if runs %}
+{% for r in runs %}
+<section aria-label="Check {{ r.run_id }}">
+  <div class="run-head"><h2><time datetime="{{ r.at }}">{{ r.at }}</time></h2>
+    <span class="quiet small">{{ r.entries|length }} {{ 'change' if r.entries|length == 1 else 'changes' }}{% if r.dry %}, dry run{% endif %}</span></div>
+  <ul class="rows">
+  {% for e in r.entries %}<li style="--c:{{ e.color }}"><span class="mark"></span><div class="grow">
+    <div class="what">{{ e.text }}{% if r.dry %} <span class="quiet">(would be)</span>{% endif %} on <span class="cal" style="--c:{{ e.color }}"><b>{{ e.calendar }}</b></span></div>
+    {% if e.when %}<div class="meta">{{ e.when }}</div>{% endif %}
+    {% if not e.ok %}<div class="err">{{ e.result }}</div>{% endif %}
+    <details class="id"><summary>Event ID</summary><code>{{ e.event_id }}</code></details>
+  </div></li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}<p class="quiet">Nothing has been copied yet. Changes show up here after a check adds, updates or removes a copy.</p>{% endif %}
 {% endblock %}

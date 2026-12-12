@@ -26,6 +26,7 @@ class Calendar:
     account_email: str = ""
     # Shown on copies made *from* this calendar: "Busy (<label>)". Empty -> "Busy".
     label: str = ""
+    color: str = ""  # Google calendar colour (#rrggbb), for the UI only
 
     @property
     def writable(self) -> bool:

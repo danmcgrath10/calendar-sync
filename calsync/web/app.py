@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +18,7 @@ from ..context import Context
 from ..lock import Busy
 from ..purge import purge
 from ..sync import current_plan
+from . import views
 
 log = logging.getLogger(__name__)
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -31,6 +33,8 @@ def _fromjson(value):
 
 
 TEMPLATES.env.filters["fromjson"] = _fromjson
+TEMPLATES.env.globals["phrase"] = views.plan_phrase
+TEMPLATES.env.globals["plan_text"] = views.target_phrase
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -96,9 +100,28 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, msg: str | None = None):
-        plan = current_plan(ctx.store)
-        return render(request, "index.html", plan=plan, runs=ctx.store.recent_runs(10), msg=msg,
-                      cal_names={c.id: c.name for c in ctx.store.calendars()}, interval=ctx.settings.interval_minutes)
+        store = ctx.store
+        plan = current_plan(store)
+        runs = store.recent_runs(60)
+        cals = store.calendars()
+        next_check = None
+        if runs:
+            try:
+                started = datetime.fromisoformat(runs[0]["started_at"])
+                next_check = (started + timedelta(minutes=ctx.settings.interval_minutes)).isoformat()
+            except (TypeError, ValueError):
+                pass
+        hour_marks = [(round((h - views.DAY_START_HOUR) / (views.DAY_END_HOUR - views.DAY_START_HOUR) * 100, 2),
+                       f"{h % 12 or 12}{'a' if h < 12 else 'p'}") for h in (9, 12, 15, 18, 21)]
+        def shown(c):
+            return {"id": c.id, "name": c.name, "color": views.cal_color(c)}
+        return render(request, "index.html", plan=plan, runs=runs, groups=views.run_groups(runs)[:12], msg=msg,
+                      interval=ctx.settings.interval_minutes, next_check=next_check,
+                      week=views.week(store), week_height=420, hour_marks=hour_marks,
+                      sources=[shown(c) for c in cals if c.is_source], targets=[shown(c) for c in cals if c.is_target],
+                      preview=views.golive(store, ctx.settings.write_allowlist),
+                      allowlist_on=ctx.settings.write_allowlist is not None,
+                      max_creates=ctx.settings.max_creates, max_deletes=ctx.settings.max_deletes)
 
     @app.post("/run")
     async def run_now(allow_bulk: str = Form("")):
@@ -127,7 +150,11 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
     # calendars --------------------------------------------------------
     @app.get("/calendars", response_class=HTMLResponse)
     def calendars(request: Request, msg: str | None = None):
-        return render(request, "calendars.html", rows=ctx.store.calendar_rows(), accounts=ctx.store.accounts(), msg=msg)
+        cals = ctx.store.calendars()
+        rows = [dict(r) | {"color": views.cal_color(c)} for r, c in zip(ctx.store.calendar_rows(), cals)]
+        return render(request, "calendars.html", rows=rows, accounts=ctx.store.accounts(), msg=msg,
+                      sources=[r for r, c in zip(rows, cals) if c.is_source], targets=[r for r, c in zip(rows, cals) if c.is_target],
+                      counts=views.contributions(ctx.store))
 
     @app.post("/calendars/{cal_id}")
     def edit_calendar(cal_id: int, role: str = Form(...), enabled: str = Form(""), skip_all_day: str = Form(""),
@@ -211,13 +238,15 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
             writable = c.get("accessRole") in ("owner", "writer")
             ctx.store.add_calendar(account_id, pid, c.get("summaryOverride") or c.get("summary", pid), c.get("accessRole", "reader"),
                                    role="both" if writable else "source", trust_all_events=bool(c.get("primary")))
+            if c.get("backgroundColor"):
+                row = next(r for r in ctx.store.calendar_rows() if r["account_id"] == account_id and r["provider_cal_id"] == pid)
+                ctx.store.update_calendar(row["id"], color=c["backgroundColor"])
         return back("/calendars", f"Added {len(chosen)} calendar(s). Preview the plan on the dashboard before the next run.")
 
     # activity / purge -------------------------------------------------
     @app.get("/activity", response_class=HTMLResponse)
     def activity(request: Request):
-        return render(request, "activity.html", runs=ctx.store.recent_runs(50), audit=ctx.store.recent_audit(300),
-                      cal_names={c.id: c.name for c in ctx.store.calendars()})
+        return render(request, "activity.html", runs=views.activity(ctx.store, ctx.store.recent_audit(300)))
 
     @app.get("/purge", response_class=HTMLResponse)
     def purge_preview(request: Request, msg: str | None = None):
@@ -225,8 +254,13 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
             victims, error = purge(ctx.store, ctx.provider, ctx.settings, dry_run=True), None
         except Exception as exc:
             victims, error = [], str(exc)
-        return render(request, "purge.html", victims=victims, error=error, msg=msg,
-                      cal_names={c.id: c.name for c in ctx.store.calendars()})
+        from collections import Counter
+
+        cals = ctx.store.calendars()
+        names = {c.id: c.name for c in cals}
+        by_cal = Counter(names.get(cal, f"calendar {cal}") for cal, _ in victims).most_common()
+        return render(request, "purge.html", victims=victims, error=error, msg=msg, by_cal=by_cal,
+                      colors={c.name: views.cal_color(c) for c in cals})
 
     @app.post("/purge")
     def purge_all(confirm: str = Form("")):

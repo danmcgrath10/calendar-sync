@@ -43,7 +43,7 @@ def test_run_now_is_dry_by_default_and_live_needs_confirmation(client):
     h = {"origin": "http://localhost"}
     r = c.post("/run", headers=h, follow_redirects=False)
     assert r.status_code == 303 and prov.writes == []
-    assert "insert" in c.get("/").text
+    assert "Would add 1 copy" in c.get("/").text
     c.post("/mode", data={"mode": "live", "confirm": "nope"}, headers=h)
     assert ctx.store.dry_run
     c.post("/mode", data={"mode": "live", "confirm": "LIVE"}, headers=h)
@@ -92,9 +92,11 @@ def test_pages_render_mobile_friendly(client):
         r = c.get(path)
         assert r.status_code == 200, path
         assert 'name="viewport"' in r.text
-    # Audit log shows calendar names, not internal ids; run history decodes the planned summary.
-    assert "Family" in c.get("/activity").text
-    assert "insert 1" in c.get("/").text
+    # Activity reads as plain language with calendar names; run history and the plan are phrased, not raw counts.
+    act = c.get("/activity").text
+    assert "Busy copy added" in act and "Family" in act
+    home = c.get("/").text
+    assert "Would add 1 copy" in home and "1 change would be made" in home
 
 
 def test_calendar_label_saved_and_trimmed(client):
