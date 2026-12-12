@@ -1,0 +1,101 @@
+{% extends "base.html" %}{% block body %}
+{% set last = runs[0] if runs else None %}
+{% set waiting = plan.actions|length %}
+<section class="summary">
+  {% if last and groups and groups[0].kind == 'problem' %}
+    <h1>The last check had a problem</h1>
+  {% elif waiting %}
+    <h1>{{ waiting }} {{ 'change' if waiting == 1 else 'changes' }} {{ 'would be made' if dry_run else 'waiting for the next check' }}</h1>
+  {% elif last %}
+    <h1 class="state-ok">Your calendars are in sync</h1>
+  {% else %}
+    <h1>No checks yet</h1>
+  {% endif %}
+  <div class="facts">
+    {% if last %}<span>Last check <time datetime="{{ last.finished_at or last.started_at }}">{{ last.finished_at or last.started_at }}</time></span>{% endif %}
+    {% if next_check %}<span>Next about <time datetime="{{ next_check }}" data-fmt="time">{{ next_check }}</time></span>{% endif %}
+    <span>Every {{ interval }} minutes</span>
+  </div>
+  {% if dry_run %}<p class="small quiet">Dry run: checks read your calendars and work out the copies, but nothing is written.</p>{% endif %}
+  <div class="actions">
+    <form method="post" action="/run"><button class="primary" data-busy="Checking…">Check now</button></form>
+  </div>
+</section>
+
+<section aria-labelledby="week-h">
+  <h2 id="week-h">Next 7 days</h2>
+  <div class="panel">
+    <div class="week" style="--h:{{ week_height }}px">
+      <div></div>
+      {% for d in week %}<div class="day-head {{ 'today' if d.today }}"><div class="dow">{{ d.date.strftime('%a') }}</div><div class="dom">{{ d.date.day }}</div></div>{% endfor %}
+      <div></div>
+      {% for d in week %}<div class="allday">{% if d.all_day %}{{ d.all_day }} all-day{% endif %}</div>{% endfor %}
+      <div class="hours" style="height:{{ week_height }}px">{% for h, label in hour_marks %}<span style="top:{{ h }}%">{{ label }}</span>{% endfor %}</div>
+      {% for d in week %}<div class="col" role="list" aria-label="{{ d.date.strftime('%A %B') }} {{ d.date.day }}: {{ d.blocks|length }} busy {{ 'event' if d.blocks|length == 1 else 'events' }}">
+        {% for b in d.blocks %}<div class="blk" role="listitem" style="--c:{{ b.color }};top:{{ b.top }}%;height:{{ b.height }}%"
+          title="{{ b.start.strftime('%-I:%M %p') }}–{{ b.end.strftime('%-I:%M %p') }} from {{ b.source }}{% for t in b.targets %}; {{ 'copied to' if t.placed else 'not yet on' }} {{ t.name }}{% endfor %}"
+          aria-label="{{ b.start.strftime('%-I:%M %p') }} to {{ b.end.strftime('%-I:%M %p') }}, from {{ b.source }}{% if b.pending %}, {{ b.pending }} {{ 'copy' if b.pending == 1 else 'copies' }} not placed yet{% endif %}">
+          {% if b.targets %}<span class="pips">{% for t in b.targets %}<span class="pip {{ '' if t.placed else 'waiting' }}" style="--t:{{ t.color }}"></span>{% endfor %}</span>{% endif %}
+        </div>{% endfor %}
+      </div>{% endfor %}
+    </div>
+    <div class="legend">
+      {% for c in sources %}<span class="cal" style="--c:{{ c.color }}"><i></i>{{ c.name }}</span>{% endfor %}
+      {% if targets %}<span>Dots show the copy on {% for t in targets %}<span class="pip" style="--t:{{ t.color }}"></span>{{ t.name }}{{ ', ' if not loop.last }}{% endfor %}. A hollow dot means not copied yet.</span>
+      {% else %}<span>No calendar receives copies yet. Choose one under Calendars.</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+{% if waiting %}
+<section aria-labelledby="plan-h">
+  <h2 id="plan-h">{{ 'What the next check would do' if dry_run else 'Waiting for the next check' }}</h2>
+  <div class="targets">
+  {% for t in preview if t.add or t.change or t.remove %}
+    <div class="target"><span class="cal" style="--c:{{ t.color }}"><i></i><b>{{ t.name }}</b></span>
+      <span class="what">{{ plan_text(t) }}</span></div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section aria-labelledby="runs-h">
+  <h2 id="runs-h">Recent checks</h2>
+  {% if groups %}<ul class="rows">
+  {% for g in groups %}<li class="k-{{ g.kind }}"><span class="mark"></span><div class="grow">
+    {% if g.kind == 'quiet' %}
+      <div class="what">{% if g.count == 1 %}No changes{% else %}{{ g.count }} checks, no changes{% endif %}</div>
+      <div class="meta">{% if g.count > 1 %}<time datetime="{{ g.first.started_at }}">{{ g.first.started_at }}</time> to {% endif %}<time datetime="{{ g.last.started_at }}">{{ g.last.started_at }}</time></div>
+    {% elif g.kind == 'running' %}
+      <div class="what">Checking now…</div>
+    {% else %}
+      <div class="what">{% if g.kind == 'problem' %}{{ {'breaker': 'Paused: too many changes at once', 'halted': 'Halted by loop protection', 'partial': 'Some changes failed'}.get(g.last.status, 'Problem') }}{% elif g.last.dry_run %}Would {{ phrase(g.planned) }}{% else %}{{ phrase(g.planned, True)|capitalize }}{% endif %}</div>
+      <div class="meta">{% if g.count > 1 %}{{ g.count }} dry runs, <time datetime="{{ g.first.started_at }}">{{ g.first.started_at }}</time> to {% endif %}<time datetime="{{ g.last.started_at }}">{{ g.last.started_at }}</time>{% if g.last.dry_run and g.count == 1 %}, dry run{% endif %}{% if g.kind == 'problem' and g.planned %}, planned to {{ phrase(g.planned) }}{% endif %}</div>
+      {% if g.last.status == 'partial' %}{% for e in g.errors[:3] %}<div class="err">{{ e }}</div>{% endfor %}{% endif %}
+      {% if g.last.status == 'breaker' %}<div class="meta">Nothing was written. calsync pauses when one check would add more than {{ max_creates }} or remove more than {{ max_deletes }} copies.</div>{% endif %}
+      {% if g.last.status == 'breaker' and loop.first %}<form method="post" action="/run" class="actions"><input type="hidden" name="allow_bulk" value="1"><button data-busy="Checking…">Allow this many changes and check again</button></form>{% endif %}
+    {% endif %}
+  </div></li>{% endfor %}
+  </ul>{% else %}<p class="quiet">No checks yet. Tap Check now to run the first one.</p>{% endif %}
+</section>
+
+<section aria-labelledby="mode-h">
+  <h2 id="mode-h">{{ 'Going live' if dry_run else 'Live mode' }}</h2>
+  <div class="panel">
+  {% if dry_run %}
+    {% if preview %}
+    <p>Going live lets calsync write busy copies to:</p>
+    <div class="targets">{% for t in preview %}<div class="target"><span class="cal" style="--c:{{ t.color }}"><i></i><b>{{ t.name }}</b></span>
+      <span class="what">{% if not t.allowed %}<span class="blocked">blocked by the test allowlist</span>{% else %}{{ t.copies_now }} {{ 'copy' if t.copies_now == 1 else 'copies' }} now{% if t.add or t.change or t.remove %}, then {{ plan_text(t) }}{% endif %}{% endif %}</span></div>{% endfor %}</div>
+    {% if allowlist_on %}<p class="small quiet">A test allowlist is set on this Mac, so only allowed calendars can be written, even when live.</p>{% endif %}
+    <form method="post" action="/mode" class="confirm"><input type="hidden" name="mode" value="live">
+      <input type="text" name="confirm" placeholder="Type LIVE to confirm" aria-label="Type LIVE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button class="danger">Go live</button></form>
+    {% else %}<p class="quiet">No calendar is set to receive copies, so there is nothing to go live with. Set one to “Writes” or “Both” under Calendars.</p>{% endif %}
+  {% else %}
+    <p>calsync is writing busy copies to your calendars every {{ interval }} minutes.</p>
+    <form method="post" action="/mode" class="actions"><input type="hidden" name="mode" value="dry"><button>Switch back to dry run</button></form>
+  {% endif %}
+  </div>
+</section>
+{% endblock %}

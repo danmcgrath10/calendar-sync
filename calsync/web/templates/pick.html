@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<section><h1>Add calendars</h1><p class="quiet">Choose which of this account's calendars calsync should use. You can set whether each one is read from or written to next.</p></section>
+<form method="post" action="/accounts/{{ account_id }}/pick"><ul class="rows">
+{% for c in cals %}<li><label class="pick">
+  <input type="checkbox" name="cal" value="{{ c.id }}" {{ 'checked disabled' if c.id in existing }}>
+  <span class="cal" style="--c:{{ c.backgroundColor or '#8a94a3' }}"><i></i></span>
+  <span class="grow"><b>{{ c.summaryOverride or c.summary }}</b>{% if c.primary %} <span class="quiet small">(your main calendar)</span>{% endif %}
+    <span class="meta" style="display:block">{% if c.id in existing %}Already added{% elif c.accessRole not in ('owner','writer') %}Read only: can be read from, not written to{% else %}You can edit this calendar{% endif %}</span></span>
+</label></li>{% endfor %}
+</ul><div class="actions"><button class="primary">Add selected calendars</button><a class="btn" href="/calendars">Cancel</a></div></form>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block body %}
+<section>
+  <h1>Calendars</h1>
+  <p class="quiet">calsync reads your busy time from some calendars and blocks it out as “Busy” on others.</p>
+</section>
+
+{% if rows %}
+<section aria-labelledby="flow-h">
+  <h2 id="flow-h" class="vh">How your calendars connect</h2>
+  <div class="panel flow">
+    <div class="side"><div class="small quiet">Reads busy time from</div>
+      {% for c in sources %}<span class="cal" style="--c:{{ c.color }}"><i></i><b>{{ c.name }}</b></span>{% else %}<span class="quiet">none yet</span>{% endfor %}</div>
+    <svg class="arrow" width="28" height="16" viewBox="0 0 28 16" aria-hidden="true"><path d="M2 8h22M18 2l6 6-6 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="side"><div class="small quiet">Writes “Busy” copies to</div>
+      {% for c in targets %}<span class="cal" style="--c:{{ c.color }}"><i></i><b>{{ c.name }}</b></span>{% else %}<span class="quiet">none yet: set a calendar to Writes or Both</span>{% endfor %}</div>
+  </div>
+</section>
+{% endif %}
+
+<section aria-labelledby="cals-h">
+  <h2 id="cals-h">Your calendars</h2>
+  {% if rows %}
+  {% for c in rows %}{% set writable = c.access_role in ('owner','writer') %}
+  <div class="cal-row">
+    <div class="top">
+      <span class="cal" style="--c:{{ c.color }}"><i></i><b>{{ c.name }}</b></span>
+      <a class="small" href="/calendars/{{ c.id }}/remove">Remove</a>
+    </div>
+    <div class="small quiet">{{ c.account_email }}{% if not writable %}. You can only read this calendar, so it can't receive copies.{% endif %}</div>
+    {% if c.id in counts and c.enabled %}<div class="small quiet">{{ counts[c.id] }} upcoming busy {{ 'event' if counts[c.id] == 1 else 'events' }} to copy (a repeating event counts once)</div>{% endif %}
+    {% if c.last_error %}<div class="err">{{ c.last_error }}</div>{% endif %}
+    <form method="post" action="/calendars/{{ c.id }}">
+      <fieldset class="seg"><legend class="vh">What calsync does with {{ c.name }}</legend>
+        {% for r, text in (('source','Reads'),('target','Writes'),('both','Both')) %}
+        <label><input type="radio" name="role" value="{{ r }}" {{ 'checked' if c.role == r }} {{ 'disabled' if r != 'source' and not writable }}><span>{{ text }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="opts">
+        <label class="toggle"><input type="checkbox" name="enabled" value="1" {{ 'checked' if c.enabled }}> Sync this calendar</label>
+        <label class="toggle"><input type="checkbox" name="skip_all_day" value="1" {{ 'checked' if c.skip_all_day }}> Ignore all-day events</label>
+        <label class="toggle"><input type="checkbox" name="trust_all_events" value="1" {{ 'checked' if c.trust_all_events }}> Copy events other people added</label>
+      </div>
+      <label class="label-field"><span>Name on copies</span><input type="text" name="label" value="{{ c.label }}" maxlength="40" placeholder="Busy" aria-label="Label shown on copies from {{ c.name }}"></label>
+      <div class="small quiet">{% if c.label %}Copies from this calendar read “Busy ({{ c.label }})”.{% else %}Copies from this calendar read “Busy”. Add a word to show where they came from.{% endif %}</div>
+      <button>Save {{ c.name }}</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% else %}<p class="quiet">No calendars yet. Connect a Google account, then pick its calendars.</p>{% endif %}
+</section>
+
+<section aria-labelledby="acct-h">
+  <h2 id="acct-h">Google accounts</h2>
+  {% if accounts %}<ul class="rows">
+  {% for a in accounts %}<li><div class="grow"><b style="overflow-wrap:anywhere">{{ a.email }}</b>
+    <div class="meta {{ 'err' if a.status != 'ok' }}">{% if a.status == 'ok' %}Connected{% else %}{{ a.status }}{% if a.last_error %}: {{ a.last_error }}{% endif %}{% endif %}</div></div>
+    <a class="btn" href="/accounts/{{ a.id }}/pick">Add calendars</a></li>{% endfor %}
+  </ul>{% else %}<p class="quiet">No accounts connected yet.</p>{% endif %}
+  <div class="actions"><a class="btn primary" href="/accounts/connect">Connect a Google account</a></div>
+</section>
+{% endblock %}

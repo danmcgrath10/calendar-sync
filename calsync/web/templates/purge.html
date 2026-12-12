@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block body %}
+<section><h1>Clean up</h1>
+<p class="quiet">Delete every “Busy” copy this calsync has made, on every connected calendar. Your own events are never touched. Afterwards calsync switches to dry run so the copies don't come back.</p></section>
+<section><div class="panel">
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<p>Found <strong>{{ victims|length }}</strong> {{ 'copy' if victims|length == 1 else 'copies' }} made by this calsync.</p>
+{% if victims %}<div class="targets">{% for name, n in by_cal %}<div class="target"><span class="cal" style="--c:{{ colors.get(name, '#8a94a3') }}"><i></i><b>{{ name }}</b></span><span class="what">{{ n }}</span></div>{% endfor %}</div>{% endif %}
+<form method="post" action="/purge" class="confirm">
+  <input type="text" name="confirm" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+  <button class="danger" data-busy="Deleting…">Delete all copies</button></form>
+</div></section>
+{% endblock %}

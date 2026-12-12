@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+<section>
+  <h1>Activity</h1>
+  <p class="quiet">Every copy calsync added, changed or removed, newest first. Checks that changed nothing aren't listed.</p>
+</section>
+{% if runs %}
+{% for r in runs %}
+<section aria-label="Check {{ r.run_id }}">
+  <div class="run-head"><h2><time datetime="{{ r.at }}">{{ r.at }}</time></h2>
+    <span class="quiet small">{{ r.entries|length }} {{ 'change' if r.entries|length == 1 else 'changes' }}{% if r.dry %}, dry run{% endif %}</span></div>
+  <ul class="rows">
+  {% for e in r.entries %}<li style="--c:{{ e.color }}"><span class="mark"></span><div class="grow">
+    <div class="what">{{ e.text }}{% if r.dry %} <span class="quiet">(would be)</span>{% endif %} on <span class="cal" style="--c:{{ e.color }}"><b>{{ e.calendar }}</b></span></div>
+    {% if e.when %}<div class="meta">{{ e.when }}</div>{% endif %}
+    {% if not e.ok %}<div class="err">{{ e.result }}</div>{% endif %}
+    <details class="id"><summary>Event ID</summary><code>{{ e.event_id }}</code></details>
+  </div></li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}<p class="quiet">Nothing has been copied yet. Changes show up here after a check adds, updates or removes a copy.</p>{% endif %}
+{% endblock %}

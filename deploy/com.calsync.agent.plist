@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ~/Library/LaunchAgents/, replace REPLACE_ME paths, then:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.calsync.agent.plist
+     A LaunchAgent (not a daemon) so keyring can reach your login Keychain. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.calsync.agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/REPLACE_ME/calendar-sync/.venv/bin/calsync</string>
+    <string>serve</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CALSYNC_DATA_DIR</key><string>/Users/REPLACE_ME/.calsync</string>
+    <key>CALSYNC_PUBLIC_URL</key><string>https://REPLACE_ME.ts.net</string>
+    <key>CALSYNC_ALLOWED_USERS</key><string>REPLACE_ME@github</string>
+    <!-- Testing phase: only these calendar ids may be written. Remove to go live. -->
+    <key>CALSYNC_WRITE_ALLOWLIST</key><string>REPLACE_ME@group.calendar.google.com</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/Users/REPLACE_ME/.calsync/calsync.log</string>
+  <key>StandardErrorPath</key><string>/Users/REPLACE_ME/.calsync/calsync.log</string>
+</dict>
+</plist>
