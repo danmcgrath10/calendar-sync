@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block body %}
+<div class="wk-nav">
+  <a class="btn" href="/week?offset={{ offset - 1 }}" aria-label="Previous week">‹</a>
+  <strong>{{ days[0].date.strftime('%b %-d') }} – {{ days[-1].date.strftime('%b %-d') }}</strong>
+  <a class="btn" href="/week?offset={{ offset + 1 }}" aria-label="Next week">›</a>
+</div>
+<div class="card" style="padding:.75rem 1rem">
+  <div class="legend">{% for cid, name in names.items() %}<span><span class="dot" style="background:{{ colors[cid] }}"></span>{{ name }}</span>{% endfor %}
+  <span><span class="dot" style="background:color-mix(in srgb,#30d158 45%,transparent)"></span>free 8–8 ({{ zone_name }})</span></div>
+  {% if offset != 0 %}<div class="actions"><a class="btn" href="/week">This week</a></div>{% endif %}
+</div>
+{% for d in days %}
+<section class="card day {{ 'today' if d.date == today }}">
+  <h3>{{ 'Today' if d.date == today else d.date.strftime('%A') }} <small>{{ d.date.strftime('%b %-d') }} · {% if d.free_minutes %}{{ d.free_minutes // 60 }}h{% if d.free_minutes % 60 %} {{ d.free_minutes % 60 }}m{% endif %} free{% else %}no free time left{% endif %}</small></h3>
+  {% if d.all_day %}<div>{% for b in d.all_day %}<span class="chip"><span class="dot" style="background:{{ colors[b.calendar_id] }}"></span>{{ b.summary }}</span>{% endfor %}</div>{% endif %}
+  <div class="tl" aria-hidden="true">
+    {% for f in d.free_bars %}<div class="free" style="left:{{ f.left }}%;width:{{ f.width }}%"></div>{% endfor %}
+    {% for t in d.timed %}<div class="blk" style="left:{{ t.left }}%;width:{{ t.width }}%;background:{{ colors[t.b.calendar_id] }}" title="{{ t.b.summary }}"></div>{% endfor %}
+  </div>
+  <div class="tl-hours" aria-hidden="true">{% for h in hours %}<span style="left:{{ (h - span[0]) / (span[1] - span[0]) * 100 }}%">{{ (h - 1) % 12 + 1 }}{{ 'a' if h < 12 else 'p' }}</span>{% endfor %}</div>
+  {% if d.timed %}{% for t in d.timed %}
+  <div class="ev"><span class="t">{{ t.s.strftime('%-I:%M') }}–{{ t.e.strftime('%-I:%M%p')|lower }}</span>
+    <span class="s"><span class="dot" style="background:{{ colors[t.b.calendar_id] }}"></span>{{ t.b.summary }}{% if t.b.kind == 'focus' %} <span class="muted">· focus</span>{% elif t.b.kind == 'ooo' %} <span class="muted">· out of office</span>{% endif %}</span></div>
+  {% endfor %}{% else %}<p class="empty">Nothing scheduled.</p>{% endif %}
+  {% if d.free %}<div class="freelist">Free: {% for a, z in d.free %}{{ a.strftime('%-I:%M') }}–{{ z.strftime('%-I:%M%p')|lower }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

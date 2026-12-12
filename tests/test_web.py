@@ -95,3 +95,20 @@ def test_pages_render_mobile_friendly(client):
     # Audit log shows calendar names, not internal ids; run history decodes the planned summary.
     assert "Family" in c.get("/activity").text
     assert "insert 1" in c.get("/").text
+
+
+def test_week_view_renders(client):
+    c, ctx, prov = client
+    from datetime import datetime, timedelta, timezone
+    soon = datetime.now(timezone.utc) + timedelta(days=1)
+    prov.put("me@gmail.com", ev("wk", start=soon.strftime("%Y-%m-%dT15:00:00Z"), end=soon.strftime("%Y-%m-%dT16:00:00Z"), summary="Dentist"))
+    c.post("/run", headers={"origin": "http://localhost"})
+    r = c.get("/week")
+    assert r.status_code == 200 and "Dentist" in r.text and "free" in r.text
+    assert c.get("/week?offset=1").status_code == 200
+
+
+def test_alert_test_button_without_config(client):
+    c, ctx, _ = client
+    r = c.post("/alerts/test", headers={"origin": "http://localhost"})
+    assert "Alerts are off" in r.text

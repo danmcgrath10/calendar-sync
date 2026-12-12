@@ -28,6 +28,9 @@ class Settings:
     # ntfy topic URL for phone alerts, e.g. https://ntfy.sh/calsync-<random>. Unset = no alerts.
     ntfy_url: str | None = field(default_factory=lambda: os.environ.get("CALSYNC_NTFY_URL") or None)
 
+    # IANA zone for the week view (defaults to the Mac's local zone).
+    display_tz: str | None = field(default_factory=lambda: os.environ.get("CALSYNC_TZ") or None)
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "calsync.db"

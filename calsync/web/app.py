@@ -97,7 +97,7 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, msg: str | None = None):
         plan = current_plan(ctx.store)
-        return render(request, "index.html", plan=plan, runs=ctx.store.recent_runs(10), msg=msg,
+        return render(request, "index.html", plan=plan, alerts_on=bool(ctx.settings.ntfy_url), runs=ctx.store.recent_runs(10), msg=msg,
                       cal_names={c.id: c.name for c in ctx.store.calendars()}, interval=ctx.settings.interval_minutes)
 
     @app.post("/run")
@@ -212,6 +212,61 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
             ctx.store.add_calendar(account_id, pid, c.get("summaryOverride") or c.get("summary", pid), c.get("accessRole", "reader"),
                                    role="both" if writable else "source", trust_all_events=bool(c.get("primary")))
         return back("/calendars", f"Added {len(chosen)} calendar(s). Preview the plan on the dashboard before the next run.")
+
+    # week view ----------------------------------------------------------
+    PALETTE = ["#0a84ff", "#ff9f0a", "#30d158", "#bf5af2", "#ff375f", "#64d2ff", "#ffd60a", "#ac8e68"]
+
+    @app.get("/week", response_class=HTMLResponse)
+    def week(request: Request, offset: int = 0):
+        from datetime import date, datetime, time, timedelta
+
+        from dateutil import tz as dtz
+
+        from ..availability import busy_intervals, free_windows
+
+        zone = dtz.gettz(ctx.settings.display_tz) if ctx.settings.display_tz else dtz.tzlocal()
+        offset = max(-4, min(offset, 26))
+        first = datetime.now(zone).date() + timedelta(days=7 * offset)
+        start = datetime.combine(first, time(), zone)
+        end = start + timedelta(days=7)
+        cals = [c for c in ctx.store.calendars() if c.enabled]
+        busy = busy_intervals(cals, ctx.store.events_by_calendar(), start, end, zone)
+        colors = {c.id: PALETTE[i % len(PALETTE)] for i, c in enumerate(cals)}
+        names = {c.id: c.name for c in cals}
+        span_lo, span_hi = 7, 22  # timeline hours shown
+        days = []
+        for i in range(7):
+            d = first + timedelta(days=i)
+            lo, hi = datetime.combine(d, time(), zone), datetime.combine(d + timedelta(days=1), time(), zone)
+            todays = [b for b in busy if b.end > lo and b.start < hi]
+            timed = [b for b in todays if not b.all_day]
+
+            def pct(t):
+                h = (t.astimezone(zone) - lo).total_seconds() / 3600
+                return max(0.0, min(100.0, (h - span_lo) / (span_hi - span_lo) * 100))
+
+            free = free_windows(todays, d, zone, not_before=datetime.now(zone))
+            days.append({
+                "date": d, "all_day": [b for b in todays if b.all_day],
+                "timed": [{"b": b, "s": b.start.astimezone(zone), "e": b.end.astimezone(zone),
+                           "left": pct(max(b.start, lo)), "width": max(0.8, pct(min(b.end, hi)) - pct(max(b.start, lo)))} for b in timed],
+                "free": [(a.astimezone(zone), z.astimezone(zone)) for a, z in free],
+                "free_minutes": int(sum((z - a).total_seconds() for a, z in free) // 60),
+                "free_bars": [{"left": pct(a), "width": pct(z) - pct(a)} for a, z in free],
+            })
+        hours = [h for h in range(span_lo, span_hi + 1, 3)]
+        return render(request, "week.html", days=days, colors=colors, names=names, offset=offset, today=datetime.now(zone).date(),
+                      hours=hours, span=(span_lo, span_hi), zone_name=datetime.now(zone).tzname())
+
+    @app.post("/alerts/test")
+    def alerts_test():
+        from ..notify import Notifier
+
+        n = Notifier(ctx.settings.ntfy_url)
+        if not n.enabled:
+            return back("/", "Alerts are off: set CALSYNC_NTFY_URL to an ntfy topic URL.")
+        ok = n.send("calsync test alert", "If you can read this, phone alerts work.", tags="bell")
+        return back("/", "Test alert sent." if ok else "Sending the test alert failed (see the log).")
 
     # activity / purge -------------------------------------------------
     @app.get("/activity", response_class=HTMLResponse)

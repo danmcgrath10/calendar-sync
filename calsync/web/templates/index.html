@@ -4,10 +4,11 @@
   {% set last = runs[0] if runs else None %}
   <p>Last run:
   {% if last %}<time datetime="{{ last.finished_at or last.started_at }}">{{ last.finished_at or last.started_at }}</time> · <strong class="{{ 'bad' if last.status not in ('ok', 'running') }}">{{ last.status }}</strong>{% if last.dry_run %} <span class="muted">(dry-run)</span>{% endif %}{% else %}never{% endif %}</p>
-  <p class="muted">Runs every {{ interval }} min.</p>
+  <p class="muted">Runs every {{ interval }} min · phone alerts {{ 'on' if alerts_on else 'off' }}.</p>
   <div class="actions">
     <form method="post" action="/run"><button class="primary" data-busy="Running…">Run now</button></form>
     <form method="post" action="/run"><input type="hidden" name="allow_bulk" value="1"><button data-busy="Running…" title="Bypass the circuit breaker for this run">Run with bulk allowed</button></form>
+    {% if alerts_on %}<form method="post" action="/alerts/test"><button>Send test alert</button></form>{% endif %}
   </div>
 </div>
 <div class="card">

@@ -72,6 +72,27 @@ tbody tr:last-child td{border-bottom:0}
 .pick .meta{flex:1;min-width:0}
 .sub{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
 
+/* week view */
+.wk-nav{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:1rem}
+.day{padding:.9rem 1rem}
+.day.today{border-color:var(--accent)}
+.day h3{margin:0;font-size:1rem;display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
+.day h3 small{color:var(--muted);font-weight:500;font-size:.8rem}
+.tl{position:relative;height:28px;margin:.6rem 0 .2rem;border-radius:6px;background:color-mix(in srgb,var(--fg) 6%,transparent);overflow:hidden}
+.tl .free{position:absolute;top:0;bottom:0;background:color-mix(in srgb,#30d158 22%,transparent)}
+.tl .blk{position:absolute;top:3px;bottom:3px;border-radius:4px;opacity:.9}
+.tl-hours{position:relative;height:1rem;font-size:.7rem;color:var(--muted)}
+.tl-hours span{position:absolute;transform:translateX(-50%)}
+.tl-hours span:first-child{transform:none}.tl-hours span:last-child{transform:translateX(-100%)}
+.ev{display:flex;gap:.6rem;align-items:baseline;padding:.3rem 0;border-top:1px solid var(--line);font-size:.9rem}
+.ev:first-of-type{border-top:0}
+.ev .t{color:var(--muted);flex:none;width:7.5rem;font-variant-numeric:tabular-nums}
+.ev .s{min-width:0;overflow-wrap:anywhere}
+.dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;margin-right:.35rem;flex:none}
+.legend{display:flex;flex-wrap:wrap;gap:.25rem .9rem;font-size:.85rem;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;font-size:.8rem;padding:.1rem .5rem;border-radius:99px;background:color-mix(in srgb,var(--fg) 7%,transparent);margin:.15rem .25rem 0 0}
+.freelist{font-size:.85rem;color:var(--muted);margin-top:.35rem}
+
 /* phones */
 @media (max-width:640px){
   body{font-size:16px}
@@ -87,6 +108,7 @@ tbody tr:last-child td{border-bottom:0}
   .cal-settings select,.cal-settings button{width:100%}
   .cal-settings button{margin-top:.5rem}
   /* tables collapse to label/value cards */
+  .ev .t{width:6.2rem;font-size:.85rem}
   table.stack thead{display:none}
   table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
   table.stack tr{padding:.6rem 0;border-bottom:1px solid var(--line)}
@@ -110,6 +132,7 @@ tbody tr:last-child td{border-bottom:0}
   <a class="brand" href="/">calsync</a>
   <nav>
     <a href="/" {{ 'aria-current=page' if path == '/' }}>Status</a>
+    <a href="/week" {{ 'aria-current=page' if path == '/week' }}>Week</a>
     <a href="/calendars" {{ 'aria-current=page' if path.startswith('/calendars') or path.startswith('/accounts') }}>Calendars</a>
     <a href="/activity" {{ 'aria-current=page' if path == '/activity' }}>Activity</a>
     <a href="/purge" {{ 'aria-current=page' if path == '/purge' }}>Purge</a>
