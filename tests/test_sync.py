@@ -167,3 +167,17 @@ def test_store_migrates_source_label(tmp_path):
     cid = s.add_calendar(a, "c", "C", "owner")
     s.update_calendar(cid, source_label="work")
     assert s.calendars()[0].source_label == "work"
+
+
+def test_interim_label_column_is_carried_over(tmp_path):
+    import sqlite3
+    db = tmp_path / "c.db"
+    s = Store(db)
+    a = s.upsert_account("google", "me@gmail.com")
+    cid = s.add_calendar(a, "x@group.calendar.google.com", "Fam", "owner")
+    s.db.execute("ALTER TABLE calendars DROP COLUMN source_label")
+    s.db.execute("ALTER TABLE calendars ADD COLUMN label TEXT NOT NULL DEFAULT ''")
+    s.db.execute("UPDATE calendars SET label='family'")
+    s.db.commit()
+    c = Store(db).calendars()[0]
+    assert c.source_label == "family" and c.account_email == "me@gmail.com"

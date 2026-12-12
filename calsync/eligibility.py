@@ -15,9 +15,20 @@ def is_all_day(event: dict) -> bool:
     return "date" in (event.get("start") or {})
 
 
-def _self_attendee(event: dict) -> dict | None:
+def _is_me(person: dict | None, cal: Calendar) -> bool:
+    """Google sets `self` only in the primary calendar's view; on secondary and
+    shared calendars the account's own address is the only signal."""
+    if not person:
+        return False
+    if person.get("self"):
+        return True
+    email = (person.get("email") or "").lower()
+    return bool(email and cal.account_email and email == cal.account_email.lower())
+
+
+def _self_attendee(event: dict, cal: Calendar) -> dict | None:
     for a in event.get("attendees") or []:
-        if a.get("self"):
+        if _is_me(a, cal):
             return a
     return None
 
@@ -69,16 +80,16 @@ def eligibility(event: dict, cal: Calendar, now: datetime) -> tuple[bool, str]:
         return False, f"type:{etype}"
     if cal.skip_all_day and is_all_day(event):
         return False, "all_day"
-    me = _self_attendee(event)
+    me = _self_attendee(event, cal)
     if me is not None:
         if me.get("responseStatus") == "declined":
             return False, "declined"
     elif event.get("attendees"):
         # Others' meeting on a shared calendar that I'm not invited to.
-        if not (event.get("creator") or {}).get("self"):
+        if not _is_me(event.get("creator"), cal):
             return False, "not_mine"
     else:
-        if not (cal.trust_all_events or (event.get("creator") or {}).get("self")):
+        if not (cal.trust_all_events or _is_me(event.get("creator"), cal)):
             return False, "not_mine"
     if has_ended(event, now):
         return False, "ended"

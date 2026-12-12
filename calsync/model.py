@@ -23,6 +23,9 @@ class Calendar:
     # Optional label shown on copies *of this calendar's events*, e.g. "personal" ->
     # "Busy · personal". Empty keeps the plain "Busy" (reveals nothing about the source).
     source_label: str = ""
+    # Email of the account this calendar came through. Google omits creator.self /
+    # attendee.self on secondary and shared calendars, so eligibility also matches this.
+    account_email: str = ""
 
     @property
     def writable(self) -> bool:

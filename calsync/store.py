@@ -56,6 +56,8 @@ class Store:
         cols = {r["name"] for r in self.db.execute("PRAGMA table_info(calendars)")}
         if "source_label" not in cols:
             self.db.execute("ALTER TABLE calendars ADD COLUMN source_label TEXT NOT NULL DEFAULT ''")
+            if "label" in cols:  # an interim build called it `label`
+                self.db.execute("UPDATE calendars SET source_label=label")
 
     # settings ---------------------------------------------------------
     def get_setting(self, key: str) -> str | None:
@@ -104,7 +106,7 @@ class Store:
         return [Calendar(id=r["id"], account_id=r["account_id"], provider_cal_id=r["provider_cal_id"], name=r["name"],
                          access_role=r["access_role"], role=r["role"], enabled=bool(r["enabled"]),
                          skip_all_day=bool(r["skip_all_day"]), trust_all_events=bool(r["trust_all_events"]),
-                         source_label=r["source_label"] or "")
+                         source_label=r["source_label"] or "", account_email=r["account_email"] or "")
                 for r in self.calendar_rows()]
 
     def update_calendar(self, cal_id: int, **fields) -> None:
