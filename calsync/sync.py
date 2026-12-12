@@ -9,6 +9,7 @@ from .config import Settings
 from .engine import plan_sync
 from .executor import BreakerTripped, Limits, LoopDetected, RunResult, WriteGuard, execute
 from .model import Plan, SourceRef
+from .notify import Notifier, alert_on_change, health_problems
 from .providers.base import Provider, SyncTokenExpired
 from .store import Store, utcnow
 
@@ -64,11 +65,12 @@ def current_plan(store: Store, now: datetime | None = None) -> Plan:
 
 
 def run_once(store: Store, providers: ProviderFactory, settings: Settings, *, dry_run: bool | None = None,
-             allow_bulk: bool = False, now: datetime | None = None) -> RunResult:
+             allow_bulk: bool = False, now: datetime | None = None, notifier: Notifier | None = None) -> RunResult:
     dry = store.dry_run if dry_run is None else dry_run
     halted = store.get_setting("halted")
     if halted:
         r = RunResult(dry_run=dry, planned={}, errors=[f"halted: {halted} (clear it in the UI after investigating)"])
+        r.status = "halted"
         return r
     run_id = store.start_run(dry)
     refresh_calendars(store, providers)
@@ -92,4 +94,8 @@ def run_once(store: Store, providers: ProviderFactory, settings: Settings, *, dr
     if status == "ok" and result.errors:
         status = "partial"
     store.finish_run(run_id, planned=result.planned, applied=result.applied, errors=result.errors, status=status, log=result.log)
+    result.status = status
+    if notifier is not None:
+        problems = health_problems(status, result.errors, store.accounts(), store.calendar_rows())
+        alert_on_change(store, notifier, problems, settings.public_url)
     return result

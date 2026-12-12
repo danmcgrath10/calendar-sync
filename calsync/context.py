@@ -35,6 +35,9 @@ class Context:
 
     def run(self, **kw) -> RunResult:
         with run_lock(self.settings.data_dir / "run.lock"):
+            from .notify import Notifier
+
+            kw.setdefault("notifier", Notifier(self.settings.ntfy_url))
             return run_once(self.store, self.provider, self.settings, **kw)
 
 

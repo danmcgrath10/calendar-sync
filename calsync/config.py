@@ -25,6 +25,9 @@ class Settings:
     # Base URL Google redirects back to after OAuth, e.g. https://mac.tailnet.ts.net
     public_url: str = field(default_factory=lambda: os.environ.get("CALSYNC_PUBLIC_URL", "http://localhost:8787"))
 
+    # ntfy topic URL for phone alerts, e.g. https://ntfy.sh/calsync-<random>. Unset = no alerts.
+    ntfy_url: str | None = field(default_factory=lambda: os.environ.get("CALSYNC_NTFY_URL") or None)
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "calsync.db"
