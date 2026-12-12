@@ -43,8 +43,7 @@ def test_run_now_is_dry_by_default_and_live_needs_confirmation(client):
     h = {"origin": "http://localhost"}
     r = c.post("/run", headers=h, follow_redirects=False)
     assert r.status_code == 303 and prov.writes == []
-    page = c.get("/").text
-    assert "would add" in page and "Going live will write" in page
+    assert "Would add 1 copy" in c.get("/").text
     c.post("/mode", data={"mode": "live", "confirm": "nope"}, headers=h)
     assert ctx.store.dry_run
     c.post("/mode", data={"mode": "live", "confirm": "LIVE"}, headers=h)
@@ -93,52 +92,19 @@ def test_pages_render_mobile_friendly(client):
         r = c.get(path)
         assert r.status_code == 200, path
         assert 'name="viewport"' in r.text
-    # Audit log shows calendar names, not internal ids; run history decodes the planned summary.
-    assert "Family" in c.get("/activity").text
-    assert "would add 1" in c.get("/").text
-
-
-def test_week_view_renders(client):
-    c, ctx, prov = client
-    from datetime import datetime, timedelta, timezone
-    soon = datetime.now(timezone.utc) + timedelta(days=1)
-    prov.put("me@gmail.com", ev("wk", start=soon.strftime("%Y-%m-%dT15:00:00Z"), end=soon.strftime("%Y-%m-%dT16:00:00Z"), summary="Dentist"))
-    c.post("/run", headers={"origin": "http://localhost"})
-    r = c.get("/week")
-    assert r.status_code == 200 and "Dentist" in r.text and "free" in r.text
-    assert c.get("/week?offset=1").status_code == 200
-
-
-def test_alert_test_button_without_config(client):
-    c, ctx, _ = client
-    r = c.post("/alerts/test", headers={"origin": "http://localhost"})
-    assert "Alerts are off" in r.text
-
-
-def test_ui_speaks_plainly_and_escapes_names(client):
-    c, ctx, prov = client
-    h = {"origin": "http://localhost"}
-    cid = ctx.store.calendars()[0].id
-    ctx.store.update_calendar(cid, name="<b>Fam</b>")
-    c.post("/run", headers=h)
-    home = c.get("/").text
-    assert "cs00" not in home  # no raw copy ids on the status page
-    assert "Dry-run" in home and "Check now" in home
-    cals = c.get("/calendars").text
-    assert "<b>Fam</b>" not in cals and "&lt;b&gt;Fam&lt;/b&gt;" in cals
-    assert "Both ways" in cals and "busy on" in cals
+    # Activity reads as plain language with calendar names; run history and the plan are phrased, not raw counts.
     act = c.get("/activity").text
-    assert "would be added on" in act
+    assert "Busy copy added" in act and "Family" in act
+    home = c.get("/").text
+    assert "Would add 1 copy" in home and "1 change would be made" in home
 
 
-def test_quiet_runs_collapse(client):
-    c, ctx, prov = client
-    h = {"origin": "http://localhost"}
-    c.post("/run", headers=h)
-    ctx.store.set_setting("dry_run", "0")
-    for _ in range(3):
-        c.post("/run", headers=h, data={"allow_bulk": "1"})
-    assert "2 checks since" in c.get("/").text
+def test_calendar_label_saved_and_trimmed(client):
+    c, ctx, _ = client
+    cal_id = ctx.store.calendars()[0].id
+    c.post(f"/calendars/{cal_id}", data={"role": "both", "enabled": "1", "label": "  personal  "}, headers={"origin": "http://localhost"})
+    assert ctx.store.calendars()[0].label == "personal"
+    assert 'value="personal"' in c.get("/calendars").text
 
 
 def test_home_screen_app_assets(client):

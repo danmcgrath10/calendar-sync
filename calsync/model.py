@@ -20,12 +20,13 @@ class Calendar:
     # When an event has no attendees we only copy it if the authenticated user
     # created it, unless the calendar is trusted (e.g. your own primary calendar).
     trust_all_events: bool = False
-    # Optional label shown on copies *of this calendar's events*, e.g. "personal" ->
-    # "Busy · personal". Empty keeps the plain "Busy" (reveals nothing about the source).
-    source_label: str = ""
-    # Email of the account this calendar came through. Google omits creator.self /
-    # attendee.self on secondary and shared calendars, so eligibility also matches this.
+    # Email of the account this calendar was added through. Google leaves out
+    # creator.self / attendee.self on secondary and shared calendars, so
+    # eligibility also matches on this address.
     account_email: str = ""
+    # Shown on copies made *from* this calendar: "Busy (<label>)". Empty -> "Busy".
+    label: str = ""
+    color: str = ""  # Google calendar colour (#rrggbb), for the UI only
 
     @property
     def writable(self) -> bool:

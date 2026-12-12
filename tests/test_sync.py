@@ -151,33 +151,3 @@ def test_loop_invariant_halts_sync(env):
     with pytest.raises(LoopDetected):
         execute(plan, guard, install=store.install_id, source_lookup=lambda r: store.get_event(r.calendar_id, r.event_id))
     assert personal.writes == []
-
-
-def test_store_migrates_source_label(tmp_path):
-    import sqlite3
-    db = tmp_path / "old.db"
-    con = sqlite3.connect(db)
-    con.executescript("""CREATE TABLE calendars (id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, provider_cal_id TEXT NOT NULL,
-      name TEXT NOT NULL DEFAULT '', access_role TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'both', enabled INTEGER NOT NULL DEFAULT 1,
-      skip_all_day INTEGER NOT NULL DEFAULT 1, trust_all_events INTEGER NOT NULL DEFAULT 0, sync_token TEXT, last_synced_at TEXT,
-      last_error TEXT, UNIQUE(account_id, provider_cal_id));""")
-    con.close()
-    s = Store(db)
-    a = s.upsert_account("google", "x@y")
-    cid = s.add_calendar(a, "c", "C", "owner")
-    s.update_calendar(cid, source_label="work")
-    assert s.calendars()[0].source_label == "work"
-
-
-def test_interim_label_column_is_carried_over(tmp_path):
-    import sqlite3
-    db = tmp_path / "c.db"
-    s = Store(db)
-    a = s.upsert_account("google", "me@gmail.com")
-    cid = s.add_calendar(a, "x@group.calendar.google.com", "Fam", "owner")
-    s.db.execute("ALTER TABLE calendars DROP COLUMN source_label")
-    s.db.execute("ALTER TABLE calendars ADD COLUMN label TEXT NOT NULL DEFAULT ''")
-    s.db.execute("UPDATE calendars SET label='family'")
-    s.db.commit()
-    c = Store(db).calendars()[0]
-    assert c.source_label == "family" and c.account_email == "me@gmail.com"

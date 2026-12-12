@@ -16,7 +16,7 @@ def is_all_day(event: dict) -> bool:
 
 
 def _is_me(person: dict | None, cal: Calendar) -> bool:
-    """Google sets `self` only in the primary calendar's view; on secondary and
+    """Google sets `self` only on the primary calendar's view; on secondary and
     shared calendars the account's own address is the only signal."""
     if not person:
         return False

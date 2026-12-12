@@ -153,18 +153,6 @@ def test_untagged_instance_exceptions_of_our_series_still_converge():
     assert len(p) == 0, p.actions
 
 
-def test_source_label_is_opt_in():
-    labelled = replace(A, source_label="personal")
-    p = plan({1: [ev("e1")]}, [labelled, B])
-    assert p.actions[0].body["summary"] == "Busy · personal"
-    p = plan({1: [ev("e1")]}, [A, B])
-    assert p.actions[0].body["summary"] == "Busy"
-    # Changing the label later updates existing copies in place.
-    w = written(plan({1: [ev("e1")]}, [A, B]))
-    p = plan({1: [ev("e1")], **w}, [labelled, B])
-    assert p.summary()["update"] == 1 and p.summary()["insert"] == 0
-
-
 def test_exceptions_of_a_deleted_series_are_not_resurrected():
     master = ev("r", status="cancelled", recurrence=["RRULE:FREQ=WEEKLY"])
     moved = ev("r_20261221T170000Z", start="2026-12-21T19:00:00Z", end="2026-12-21T20:00:00Z",

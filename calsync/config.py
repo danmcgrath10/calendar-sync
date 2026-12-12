@@ -21,15 +21,11 @@ class Settings:
     max_creates: int = field(default_factory=lambda: int(os.environ.get("CALSYNC_MAX_CREATES", 150)))
     max_deletes: int = field(default_factory=lambda: int(os.environ.get("CALSYNC_MAX_DELETES", 50)))
     interval_minutes: int = field(default_factory=lambda: int(os.environ.get("CALSYNC_INTERVAL_MIN", 5)))
+    # ntfy topic URL for failure alerts, e.g. https://ntfy.sh/<long-random-topic>. Unset -> no alerts.
+    ntfy_url: str | None = field(default_factory=lambda: os.environ.get("CALSYNC_NTFY_URL", "").strip() or None)
     port: int = field(default_factory=lambda: int(os.environ.get("CALSYNC_PORT", 8787)))
     # Base URL Google redirects back to after OAuth, e.g. https://mac.tailnet.ts.net
     public_url: str = field(default_factory=lambda: os.environ.get("CALSYNC_PUBLIC_URL", "http://localhost:8787"))
-
-    # ntfy topic URL for phone alerts, e.g. https://ntfy.sh/calsync-<random>. Unset = no alerts.
-    ntfy_url: str | None = field(default_factory=lambda: os.environ.get("CALSYNC_NTFY_URL") or None)
-
-    # IANA zone for the week view (defaults to the Mac's local zone).
-    display_tz: str | None = field(default_factory=lambda: os.environ.get("CALSYNC_TZ") or None)
 
     @property
     def db_path(self) -> Path:

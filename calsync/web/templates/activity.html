@@ -1,14 +1,22 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2>Activity <small>What each run wrote, newest first. Repeated dry runs that would do the same thing are shown once.</small></h2>
-{% if runs %}{% for r in runs %}
-<details class="grp" {{ 'open' if loop.first and r['items']|length <= 12 }}>
-  <summary><span class="grp-name"><time datetime="{{ r.at }}">{{ r.at }}</time>{% if r.dry %} <span class="pill dry small">dry-run{% if r.repeats > 1 %} ×{{ r.repeats }}{% endif %}</span>{% endif %}</span>
-    <span class="grp-count {{ 'bad' if r.bad }}">{% for verb, n in r.counts.items() %}{{ 'would be ' if r.dry }}{{ verb }} {{ n }}{{ ', ' if not loop.last }}{% endfor %}{% if r.bad %} · {{ r.bad }} failed{% endif %}</span></summary>
-  <ul class="items">{% for it in r['items'][:200] %}<li class="{{ 'bad' if it.bad }}" title="{{ it.event_id }}">
-    <span class="it-main"><span class="it-title">{{ it.text }}</span>
-      <span class="sub">{{ it.when }}{% if it.from %} · from {{ it.from }}{% endif %}{% if it.bad %} · {{ it.result }}{% endif %}</span></span></li>{% endfor %}
-    {% if r['items']|length > 200 %}<li class="sub">… {{ r['items']|length - 200 }} more</li>{% endif %}</ul>
-</details>{% endfor %}
-{% else %}<p class="empty">Nothing logged yet.</p>{% endif %}
-</div>
+<section>
+  <h1>Activity</h1>
+  <p class="quiet">Every copy calsync added, changed or removed, newest first. Checks that changed nothing aren't listed.</p>
+</section>
+{% if runs %}
+{% for r in runs %}
+<section aria-label="Check {{ r.run_id }}">
+  <div class="run-head"><h2><time datetime="{{ r.at }}">{{ r.at }}</time></h2>
+    <span class="quiet small">{{ r.entries|length }} {{ 'change' if r.entries|length == 1 else 'changes' }}{% if r.dry %}, dry run{% endif %}</span></div>
+  <ul class="rows">
+  {% for e in r.entries %}<li style="--c:{{ e.color }}"><span class="mark"></span><div class="grow">
+    <div class="what">{{ e.text }}{% if r.dry %} <span class="quiet">(would be)</span>{% endif %} on <span class="cal" style="--c:{{ e.color }}"><b>{{ e.calendar }}</b></span></div>
+    {% if e.when %}<div class="meta">{{ e.when }}</div>{% endif %}
+    {% if not e.ok %}<div class="err">{{ e.result }}</div>{% endif %}
+    <details class="id"><summary>Event ID</summary><code>{{ e.event_id }}</code></details>
+  </div></li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}<p class="quiet">Nothing has been copied yet. Changes show up here after a check adds, updates or removes a copy.</p>{% endif %}
 {% endblock %}

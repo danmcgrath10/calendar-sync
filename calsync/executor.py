@@ -38,7 +38,6 @@ class RunResult:
     errors: list[str] = field(default_factory=list)
     log: list[dict] = field(default_factory=list)
     written: list[tuple[int, dict]] = field(default_factory=list)  # (calendar row id, event as stored)
-    status: str = ""
 
 
 class WriteGuard:

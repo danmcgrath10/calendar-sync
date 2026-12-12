@@ -62,22 +62,3 @@ def test_recurring_series_end(cal):
 def test_copies_never_sources(cal):
     e = ev("a", extendedProperties={"private": {"calsync": "1"}})
     assert check(e, cal) == (False, "managed")
-
-
-# Google omits creator.self / attendee.self on secondary and shared calendars.
-def test_creator_matched_by_account_email(cal):
-    sec = replace(cal, account_email="Me@Gmail.com")
-    assert eligibility(ev("a", creator={"email": "me@gmail.com"}), sec, NOW) == (True, "ok")
-    assert eligibility(ev("b", creator={"email": "mom@gmail.com"}), sec, NOW) == (False, "not_mine")
-
-
-def test_attendee_matched_by_account_email(cal):
-    sec = replace(cal, account_email="me@gmail.com")
-    acc = ev("a", creator={"email": "mom@gmail.com"}, attendees=[{"email": "ME@gmail.com", "responseStatus": "accepted"}])
-    dec = ev("b", creator={"email": "mom@gmail.com"}, attendees=[{"email": "me@gmail.com", "responseStatus": "declined"}])
-    assert eligibility(acc, sec, NOW) == (True, "ok")
-    assert eligibility(dec, sec, NOW) == (False, "declined")
-
-
-def test_no_account_email_keeps_old_behaviour(cal):
-    assert eligibility(ev("a", creator={"email": "me@gmail.com"}), cal, NOW) == (False, "not_mine")

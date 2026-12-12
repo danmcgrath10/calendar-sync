@@ -9,7 +9,7 @@ from .config import Settings
 from .engine import plan_sync
 from .executor import BreakerTripped, Limits, LoopDetected, RunResult, WriteGuard, execute
 from .model import Plan, SourceRef
-from .notify import Notifier, alert_on_change, health_problems
+from .notify import maybe_alert
 from .providers.base import Provider, SyncTokenExpired
 from .store import Store, utcnow
 
@@ -30,8 +30,14 @@ def refresh_calendars(store: Store, providers: ProviderFactory) -> None:
         entry = by_account.get(cal.account_id, {}).get(cal.provider_cal_id)
         if cal.account_id in by_account and entry is None:
             store.update_calendar(cal.id, access_role="none", last_error="calendar no longer visible to account")
-        elif entry is not None and entry.get("accessRole") != cal.access_role:
-            store.update_calendar(cal.id, access_role=entry["accessRole"])
+        elif entry is not None:
+            changes = {}
+            if entry.get("accessRole") != cal.access_role:
+                changes["access_role"] = entry["accessRole"]
+            if entry.get("backgroundColor") and entry["backgroundColor"] != cal.color:
+                changes["color"] = entry["backgroundColor"]
+            if changes:
+                store.update_calendar(cal.id, **changes)
 
 
 def pull(store: Store, providers: ProviderFactory) -> None:
@@ -65,12 +71,12 @@ def current_plan(store: Store, now: datetime | None = None) -> Plan:
 
 
 def run_once(store: Store, providers: ProviderFactory, settings: Settings, *, dry_run: bool | None = None,
-             allow_bulk: bool = False, now: datetime | None = None, notifier: Notifier | None = None) -> RunResult:
+             allow_bulk: bool = False, now: datetime | None = None) -> RunResult:
     dry = store.dry_run if dry_run is None else dry_run
     halted = store.get_setting("halted")
     if halted:
         r = RunResult(dry_run=dry, planned={}, errors=[f"halted: {halted} (clear it in the UI after investigating)"])
-        r.status = "halted"
+        maybe_alert(store, settings.ntfy_url, "halted", r.errors)
         return r
     run_id = store.start_run(dry)
     refresh_calendars(store, providers)
@@ -94,8 +100,5 @@ def run_once(store: Store, providers: ProviderFactory, settings: Settings, *, dr
     if status == "ok" and result.errors:
         status = "partial"
     store.finish_run(run_id, planned=result.planned, applied=result.applied, errors=result.errors, status=status, log=result.log)
-    result.status = status
-    if notifier is not None:
-        problems = health_problems(status, result.errors, store.accounts(), store.calendar_rows())
-        alert_on_change(store, notifier, problems, settings.public_url)
+    maybe_alert(store, settings.ntfy_url, status, result.errors)
     return result

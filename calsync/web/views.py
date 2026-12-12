@@ -1,256 +1,363 @@
-"""Turn plans, runs and audit rows into plain-language view models for the templates.
+"""View models for the web UI: turn cached state into things a person reads.
 
-Everything here is read-only and local: event titles are shown only in this
-private UI, never written to copies or sent anywhere.
+Pure functions over the store so the templates stay dumb and testable.
+Nothing here talks to a provider.
 """
 from __future__ import annotations
 
 import json
-from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
 
-from ..model import CancelInstance, Calendar, Delete, Insert, PatchInstance, Plan, Update
-from ..tagging import TAG_SRC, is_ours, parse_time, private_props
+from dateutil import rrule
 
-VERBS = {Insert: "Add", Update: "Update", PatchInstance: "Move one occurrence", CancelInstance: "Remove one occurrence", Delete: "Remove"}
-AUDIT_VERBS = {"Insert": "added", "Update": "updated", "PatchInstance": "moved (one occurrence)",
-               "CancelInstance": "removed (one occurrence)", "Delete": "removed"}
+from ..eligibility import eligibility
+from ..engine import plan_sync
+from ..model import Calendar, CancelInstance, Delete, Insert, PatchInstance, Update
+from ..store import Store
+from ..tagging import copy_event_id, is_managed, parse_time
 
+# Shown when Google gave us no colour for a calendar. Picked to stay distinct
+# from each other and readable on both light and dark backgrounds.
+FALLBACK_COLORS = ["#4f7fd9", "#2f9e7a", "#c2702f", "#9a62c9", "#c94f6d", "#6f8b2e", "#2c8fa8", "#a6832a"]
 
-# time formatting ---------------------------------------------------------
-def _clock(d: datetime) -> str:
-    h = d.hour % 12 or 12
-    return f"{h}" if d.minute == 0 else f"{h}:{d.minute:02d}"
-
-
-def _ampm(d: datetime) -> str:
-    return "AM" if d.hour < 12 else "PM"
-
-
-def fmt_range(start: datetime, end: datetime, zone: tzinfo) -> str:
-    s, e = start.astimezone(zone), end.astimezone(zone)
-    day = f"{s:%a} {s:%b} {s.day}"
-    if s.date() != e.date() and (e - s) >= timedelta(hours=20):
-        return f"{day} – {e:%a} {e:%b} {e.day}"
-    if _ampm(s) == _ampm(e):
-        return f"{day}, {_clock(s)}–{_clock(e)} {_ampm(e)}"
-    return f"{day}, {_clock(s)} {_ampm(s)}–{_clock(e)} {_ampm(e)}"
+DAY_START_HOUR = 6   # week strip shows 6 AM ..
+DAY_END_HOUR = 23    # .. 11 PM; events outside are clamped to the edge
 
 
-def fmt_when(event: dict | None, zone: tzinfo, start: dict | None = None, end: dict | None = None) -> str:
-    """'Tue Dec 15, 2–3 PM', 'All day Sat Dec 19', with 'Repeats from …' for series."""
-    if event is None and start is None:
-        return ""
-    start = start or (event or {}).get("start") or {}
-    end = end or (event or {}).get("end") or {}
-    if "date" in start:
-        d = datetime.fromisoformat(start["date"])
-        text = f"All day {d:%a} {d:%b} {d.day}"
-    else:
-        s, e = parse_time(start), parse_time(end)
-        if s is None:
-            return ""
-        text = fmt_range(s, e or s, zone)
-    if event and event.get("recurrence"):
-        text = "Repeats from " + text
-    return text
+def cal_color(cal: Calendar | dict) -> str:
+    color = cal.get("color") if isinstance(cal, dict) else getattr(cal, "color", "")
+    cid = cal["id"] if isinstance(cal, dict) else cal.id
+    return color or FALLBACK_COLORS[(cid - 1) % len(FALLBACK_COLORS)]
 
 
-def ago(when: datetime, now: datetime) -> str:
-    secs = (now - when).total_seconds()
-    if secs < 0:
-        secs = -secs
-        if secs < 90:
-            return "in a minute"
-        return f"in {round(secs / 60)} min" if secs < 3600 else f"in {round(secs / 3600)} h"
-    if secs < 90:
-        return "just now"
-    if secs < 3600:
-        return f"{round(secs / 60)} min ago"
-    if secs < 86400:
-        return f"{round(secs / 3600)} h ago"
-    return f"{round(secs / 86400)} days ago"
+def local_tz() -> tzinfo:
+    return datetime.now().astimezone().tzinfo
 
 
-def _dt(s: str | None) -> datetime | None:
-    if not s:
-        return None
-    d = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
-
-
-# plan ----------------------------------------------------------------------
+# ---------------------------------------------------------------- week strip
 @dataclass
-class Item:
-    verb: str
-    title: str
-    when: str
-    origin: str  # source calendar name, or a reason for deletes
+class TargetMark:
+    name: str
+    color: str
+    placed: bool  # a copy exists on this calendar right now
 
 
 @dataclass
-class Group:
-    target: str
-    items: list[Item] = field(default_factory=list)
-    counts: Counter = field(default_factory=Counter)
+class Block:
+    start: datetime
+    end: datetime
+    source: str
+    color: str
+    targets: list[TargetMark]
+    top: float = 0.0     # % of the day column
+    height: float = 0.0
+
+    @property
+    def pending(self) -> int:
+        return sum(1 for t in self.targets if not t.placed)
 
 
-def describe_plan(plan: Plan, events: dict[int, list[dict]], cals: list[Calendar], zone: tzinfo) -> list[Group]:
-    names = {c.id: c.name for c in cals}
-    index = {(cid, e["id"]): e for cid, evs in events.items() for e in evs}
-    groups: dict[int, Group] = {}
-    for a in plan.actions:
-        g = groups.setdefault(a.calendar_id, Group(names.get(a.calendar_id, f"calendar {a.calendar_id}")))
-        verb = VERBS[type(a)]
-        g.counts[verb] += 1
-        if isinstance(a, Delete):
-            copy = index.get((a.calendar_id, a.event_id))
-            g.items.append(Item(verb, "Busy copy", fmt_when(copy, zone), a.reason or "source gone"))
-            continue
-        src = index.get((a.source.calendar_id, a.source.event_id))
-        title = ((src or {}).get("summary") or "(no title)").strip()
-        when = fmt_when(src, zone, a.start, a.end) if isinstance(a, PatchInstance) else fmt_when(src, zone)
-        g.items.append(Item(verb, title, when, names.get(a.source.calendar_id, "")))
-    return sorted(groups.values(), key=lambda g: g.target.lower())
+@dataclass
+class Day:
+    date: date
+    blocks: list[Block] = field(default_factory=list)
+    all_day: int = 0
+    today: bool = False
 
 
-def golive_preview(plan: Plan, cals: list[Calendar], allowlist: set[str] | None) -> list[dict]:
-    """What switching to live would write, per target calendar."""
-    by_cal = {c.id: c for c in cals}
+def _tz_of(t: dict) -> tzinfo:
+    try:
+        return ZoneInfo(t["timeZone"]) if t.get("timeZone") else timezone.utc
+    except Exception:
+        return timezone.utc
+
+
+def _occurrences(master: dict, start: datetime, end: datetime) -> list[tuple[dict, datetime, datetime]]:
+    """Expand a recurring master's timed occurrences that overlap [start, end).
+    Returns (originalStartTime dict, start, end) per occurrence."""
+    s0 = parse_time(master["start"])
+    e0 = parse_time(master["end"])
+    if s0 is None or e0 is None or "dateTime" not in master["start"]:
+        return []
+    tz = _tz_of(master["start"])
+    dtstart = s0.astimezone(tz)
+    try:
+        rs = rrule.rrulestr("\n".join(master.get("recurrence") or []), dtstart=dtstart, forceset=True)
+    except (ValueError, TypeError):
+        return []
+    dur = e0 - s0
     out = []
-    per: dict[int, Counter] = defaultdict(Counter)
-    for a in plan.actions:
-        per[a.calendar_id]["add" if isinstance(a, Insert) else "remove" if isinstance(a, Delete) else "change"] += 1
-    for cid, cnt in sorted(per.items(), key=lambda kv: by_cal[kv[0]].name.lower() if kv[0] in by_cal else ""):
-        c = by_cal.get(cid)
-        blocked = bool(allowlist) and c is not None and c.provider_cal_id not in allowlist
-        out.append({"name": c.name if c else f"calendar {cid}", "add": cnt["add"], "change": cnt["change"], "remove": cnt["remove"], "blocked": blocked})
+    for occ in rs.between(start - dur, end, inc=True):
+        out.append(({"dateTime": occ.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")}, occ, occ + dur))
     return out
 
 
-# health + runs -------------------------------------------------------------
-def copies_by_calendar(events: dict[int, list[dict]], install: str) -> dict[int, int]:
-    """Live busy copies (series counted once) currently on each calendar."""
-    out: dict[int, int] = {}
-    for cid, evs in events.items():
-        out[cid] = sum(1 for e in evs if e.get("status") != "cancelled" and not e.get("recurringEventId") and is_ours(e, install))
+def _orig_key(orig: dict) -> str:
+    t = parse_time(orig)
+    return t.astimezone(timezone.utc).isoformat() if t else json.dumps(orig, sort_keys=True)
+
+
+def week(store: Store, now: datetime | None = None, days: int = 7, tz: tzinfo | None = None) -> list[Day]:
+    tz = tz or local_tz()
+    now = now or datetime.now(timezone.utc)
+    first = now.astimezone(tz).date()
+    window_start = datetime.combine(first, time.min, tz)
+    window_end = window_start + timedelta(days=days)
+    out = [Day(first + timedelta(days=i), today=(i == 0)) for i in range(days)]
+
+    cals = store.calendars()
+    events = store.events_by_calendar()
+    targets = [c for c in cals if c.is_target]
+    live_ids: dict[int, set[str]] = {
+        c.id: {e["id"] for e in events.get(c.id, []) if e.get("status") != "cancelled"} for c in cals
+    }
+
+    def marks(src: Calendar, copy_ids: dict[int, str]) -> list[TargetMark]:
+        return [TargetMark(t.name, cal_color(t), copy_ids[t.id] in live_ids.get(t.id, set()))
+                for t in targets if t.id != src.id]
+
+    def place(start: datetime, end: datetime, src: Calendar, tmarks: list[TargetMark]):
+        s, e = start.astimezone(tz), end.astimezone(tz)
+        if e <= window_start or s >= window_end:
+            return
+        idx = (s.date() - first).days
+        if not 0 <= idx < days:
+            return
+        lo, hi = DAY_START_HOUR * 60, DAY_END_HOUR * 60
+        sm = min(max(s.hour * 60 + s.minute, lo), hi)
+        em = e.hour * 60 + e.minute if e.date() == s.date() else hi
+        em = min(max(em, sm + 20), hi)  # keep tiny events visible
+        span = hi - lo
+        out[idx].blocks.append(Block(s, e, src.name, cal_color(src), tmarks,
+                                     top=round((sm - lo) / span * 100, 2), height=round((em - sm) / span * 100, 2)))
+
+    for src in cals:
+        if not src.is_source:
+            continue
+        evs = events.get(src.id, [])
+        exceptions: dict[tuple[str, str], dict] = {}
+        for e in evs:
+            if e.get("recurringEventId") and e.get("originalStartTime") and not is_managed(e):
+                exceptions[(e["recurringEventId"], _orig_key(e["originalStartTime"]))] = e
+        for e in evs:
+            if is_managed(e) or e.get("recurringEventId"):
+                continue
+            ok, reason = eligibility(e, src, now)
+            if not ok:
+                continue
+            if "date" in e.get("start", {}):
+                s = datetime.fromisoformat(e["start"]["date"]).date()
+                idx = (s - first).days
+                if 0 <= idx < days:
+                    out[idx].all_day += 1
+                continue
+            copy_ids = {t.id: copy_event_id(store.install_id, src.id, e["id"], t.id) for t in targets}
+            if not e.get("recurrence"):
+                place(parse_time(e["start"]), parse_time(e["end"]), src, marks(src, copy_ids))
+                continue
+            for orig, s, en in _occurrences(e, window_start, window_end):
+                ex = exceptions.get((e["id"], _orig_key(orig)))
+                if ex is not None:
+                    if ex.get("status") == "cancelled" or not eligibility(ex, src, now)[0]:
+                        continue
+                    # A moved occurrence counts as placed once the copy series exists;
+                    # a pending patch still shows in the plan.
+                    s, en = parse_time(ex["start"]), parse_time(ex["end"])
+                place(s, en, src, marks(src, copy_ids))
+
+    for d in out:
+        d.blocks.sort(key=lambda b: b.start)
     return out
 
 
-def health(runs: list, *, halted: str | None, dry_run: bool, pending: int, interval_min: int, now: datetime) -> dict:
-    last = runs[0] if runs else None
-    h = {"state": "ok", "headline": "", "detail": []}
-    if halted:
-        h.update(state="bad", headline="Sync halted")
-        h["detail"].append(halted)
-        return h
-    if last is None:
-        h.update(state="idle", headline="No runs yet")
-        return h
-    errs = _errors(last)
-    if last["status"] not in ("ok", "running") or errs:
-        h.update(state="bad", headline="Last run had problems")
-    elif dry_run:
-        h.update(state="dry", headline=f"Dry-run · {pending} change{'s' * (pending != 1)} waiting" if pending else "Dry-run · nothing to change")
-    else:
-        h.update(state="ok", headline="In sync" if not pending else f"{pending} change{'s' * (pending != 1)} queued for the next run")
-    started = _dt(last["started_at"])
-    if started:
-        h["detail"].append(f"Last checked {ago(started, now)}")
-        nxt = started + timedelta(minutes=interval_min)
-        h["detail"].append("next check " + ("any moment" if nxt <= now else ago(nxt, now)))
-    return h
+# ---------------------------------------------------------------- runs
+@dataclass
+class RunGroup:
+    kind: str            # quiet | changed | problem
+    first: object        # sqlite Row (oldest in the group)
+    last: object         # newest
+    count: int = 1
+    planned: dict = field(default_factory=dict)
+    errors: list = field(default_factory=list)
 
 
-def _errors(run) -> list:
+def _loads(raw, default):
     try:
-        e = json.loads(run["errors"] or "[]")
+        v = json.loads(raw) if isinstance(raw, str) else raw
+        return default if v is None else v
     except ValueError:
-        return [run["errors"]]
-    return e if isinstance(e, list) else [e]
+        return default
 
 
-def _planned(run) -> dict:
-    try:
-        p = json.loads(run["planned"] or "{}")
-    except ValueError:
-        return {}
-    return {k: v for k, v in (p or {}).items() if v} if isinstance(p, dict) else {}
+def _dry(r) -> bool:
+    return bool(r["dry_run"]) if "dry_run" in r.keys() else False
 
 
-def planned_text(planned: dict, dry: bool) -> str:
-    if not planned:
-        return "nothing to change"
-    words = {"insert": "add", "update": "update", "patch_instance": "move", "cancel_instance": "cancel", "delete": "remove"}
-    parts = [f"{words.get(k, k)} {v}" for k, v in planned.items()]
-    return ("would " if dry else "") + ", ".join(parts)
-
-
-def group_runs(runs: list) -> list[dict]:
-    """Collapse back-to-back runs with the same outcome into one line."""
-    out: list[dict] = []
+def run_groups(runs) -> list[RunGroup]:
+    """Collapse consecutive runs that changed nothing into one line. Input newest first."""
+    groups: list[RunGroup] = []
     for r in runs:
-        errs = _errors(r)
-        planned = _planned(r)
-        sig = (bool(r["dry_run"]), json.dumps(planned, sort_keys=True), r["status"], bool(errs), r["applied"] or 0)
-        quiet = not errs and not (r["applied"] or 0) and r["status"] == "ok"
-        if out and quiet and out[-1]["sig"] == sig:
-            out[-1]["count"] += 1
-            out[-1]["first"] = r["started_at"]
+        planned = {k: v for k, v in _loads(r["planned"], {}).items() if v} if r["planned"] else {}
+        errors = _loads(r["errors"], [])
+        if r["status"] == "running":
+            kind = "running"
+        elif r["status"] not in ("ok",) or errors:
+            kind = "problem"
+        elif planned or r["applied"]:
+            kind = "changed"
+        else:
+            kind = "quiet"
+        same = groups and groups[-1].kind == kind and groups[-1].planned == planned and not errors \
+            and _dry(groups[-1].last) == _dry(r) and not r["applied"] and not groups[-1].last["applied"]
+        if kind in ("quiet", "changed") and same:  # quiet runs, and dry runs that keep planning the same thing
+            g = groups[-1]
+            g.first = r
+            g.count += 1
             continue
-        out.append({"sig": sig, "count": 1, "first": r["started_at"], "last": r["started_at"], "dry": bool(r["dry_run"]),
-                    "status": r["status"], "errors": errs, "applied": r["applied"] or 0,
-                    "text": planned_text(planned, bool(r["dry_run"])), "id": r["id"]})
+        groups.append(RunGroup(kind, r, r, 1, planned, errors))
+    return groups
+
+
+VERB = {"insert": "added", "update": "updated", "patch_instance": "moved one occurrence", "cancel_instance": "removed one occurrence", "delete": "removed"}
+
+
+def _counts_phrase(add: int, change: int, remove: int, past: bool) -> str:
+    words = (("added", "updated", "removed") if past else ("add", "update", "remove"))
+    parts = [f"{w} {n}" for w, n in zip(words, (add, change, remove)) if n]
+    if not parts:
+        return "no changes"
+    first_n = next(n for n in (add, change, remove) if n)
+    parts[0] += " copy" if first_n == 1 else " copies"
+    return ", ".join(parts)
+
+
+def plan_phrase(planned: dict, past: bool = False) -> str:
+    return _counts_phrase(planned.get("insert", 0), planned.get("update", 0) + planned.get("patch_instance", 0),
+                          planned.get("delete", 0) + planned.get("cancel_instance", 0), past)
+
+
+def target_phrase(t: "TargetPreview") -> str:
+    return _counts_phrase(t.add, t.change, t.remove, past=False)
+
+
+# ---------------------------------------------------------------- activity
+ACTION_TEXT = {
+    "Insert": "Busy copy added",
+    "Update": "Busy copy updated",
+    "PatchInstance": "One occurrence moved",
+    "CancelInstance": "One occurrence removed",
+    "Delete": "Busy copy removed",
+}
+
+
+@dataclass
+class Entry:
+    text: str
+    calendar: str
+    color: str
+    when: str | None      # human time of the event, if known
+    result: str
+    ok: bool
+    event_id: str
+
+
+@dataclass
+class RunActivity:
+    run_id: int
+    at: str
+    entries: list[Entry]
+    dry: bool
+
+
+def fmt_span(start: datetime | None, end: datetime | None, tz: tzinfo) -> str | None:
+    if start is None:
+        return None
+    s = start.astimezone(tz)
+    day = s.strftime("%a %b ") + str(s.day)
+    def hm(d: datetime) -> str:
+        h = d.hour % 12 or 12
+        return f"{h}:{d.minute:02d}" if d.minute else f"{h}"
+    if end is None:
+        return f"{day}, {hm(s)} {s.strftime('%p')}"
+    e = end.astimezone(tz)
+    if e.date() != s.date():
+        return f"{day}, {hm(s)} {s.strftime('%p')} onward"
+    sp, ep = s.strftime("%p"), e.strftime("%p")
+    return f"{day}, {hm(s)}{'' if sp == ep else ' ' + sp}–{hm(e)} {ep}"
+
+
+def activity(store: Store, audit_rows, tz: tzinfo | None = None) -> list[RunActivity]:
+    tz = tz or local_tz()
+    cals = {c.id: c for c in store.calendars()}
+    dry_runs = {r["id"]: bool(r["dry_run"]) for r in store.recent_runs(500)}
+    groups: dict[int, RunActivity] = {}
+    order: list[int] = []
+    for a in audit_rows:
+        cal = cals.get(a["calendar_id"])
+        ev = store.get_event(a["calendar_id"], a["event_id"]) if cal else None
+        when = None
+        if ev and ev.get("start"):
+            if "date" in ev["start"]:
+                when = datetime.fromisoformat(ev["start"]["date"]).strftime("%a %b ") + str(datetime.fromisoformat(ev["start"]["date"]).day) + ", all day"
+            else:
+                when = fmt_span(parse_time(ev["start"]), parse_time(ev.get("end")), tz)
+            if ev.get("recurrence"):
+                when = f"repeating, from {when}"
+        result = a["result"] or ""
+        ok = not (result.startswith("error") or result.startswith("loop"))
+        entry = Entry(ACTION_TEXT.get(a["action"], a["action"]), cal.name if cal else f"calendar {a['calendar_id']}",
+                      cal_color(cal) if cal else FALLBACK_COLORS[0], when, result, ok, a["event_id"])
+        rid = a["run_id"]
+        if rid not in groups:
+            groups[rid] = RunActivity(rid, a["at"], [], dry_runs.get(rid, False))
+            order.append(rid)
+        groups[rid].entries.append(entry)
+    return [groups[r] for r in order]
+
+
+# ---------------------------------------------------------------- go-live preview
+@dataclass
+class TargetPreview:
+    name: str
+    color: str
+    copies_now: int
+    add: int
+    change: int
+    remove: int
+    allowed: bool
+
+
+def golive(store: Store, allowlist: set[str] | None, now: datetime | None = None) -> list[TargetPreview]:
+    now = now or datetime.now(timezone.utc)
+    cals = store.calendars()
+    events = store.events_by_calendar()
+    plan = plan_sync(store.install_id, cals, events, now)
+    out = []
+    for t in cals:
+        if not t.is_target:
+            continue
+        mine = [e for e in events.get(t.id, []) if e.get("status") != "cancelled"
+                and (e.get("extendedProperties") or {}).get("private", {}).get("calsync_owner") == store.install_id]
+        acts = [a for a in plan.actions if a.calendar_id == t.id]
+        out.append(TargetPreview(
+            t.name, cal_color(t), len(mine),
+            add=sum(isinstance(a, Insert) for a in acts),
+            change=sum(isinstance(a, (Update, PatchInstance)) for a in acts),
+            remove=sum(isinstance(a, (Delete, CancelInstance)) for a in acts),
+            allowed=allowlist is None or t.provider_cal_id in allowlist,
+        ))
     return out
 
 
-# activity ------------------------------------------------------------------
-def describe_audit(rows: list, events: dict[int, list[dict]], cals: list[Calendar], zone: tzinfo) -> list[dict]:
-    """Audit rows grouped by run, each as 'Busy copy of Standup added to X · Tue 2–3 PM'.
-
-    Back-to-back dry runs that would do the same thing collapse into one group."""
-    names = {c.id: c.name for c in cals}
-    index = {(cid, e["id"]): e for cid, evs in events.items() for e in evs}
-    by_id: dict[str, tuple[int, dict]] = {}
-    for (cid, eid), e in index.items():
-        by_id.setdefault(eid, (cid, e))
-    runs: dict[int, dict] = {}
-    for a in rows:
-        g = runs.setdefault(a["run_id"], {"run_id": a["run_id"], "at": a["at"], "items": [], "dry": a["result"] == "dry-run",
-                                          "bad": 0, "counts": Counter(), "repeats": 1})
-        copy = index.get((a["calendar_id"], a["event_id"])) or index.get((a["calendar_id"], (a["event_id"] or "").split("_")[0]))
-        src_cal, src = by_id.get(a["source"] or "", (None, None))
-        verb = AUDIT_VERBS.get(a["action"], a["action"])
-        res = a["result"] or ""
-        bad = res.startswith("error") or res.startswith("loop")
-        g["bad"] += bad
-        g["counts"][verb] += 1
-        what = f"Busy copy of {(src or {}).get('summary') or 'an event'}" if src else "Busy copy"
-        target = names.get(a["calendar_id"], a["calendar_id"])
-        g["items"].append({
-            "text": f"{what} {'would be ' if g['dry'] else ''}{verb} {'from' if 'removed' in verb else 'on'} {target}",
-            "when": fmt_when(src or copy, zone) if (src or copy) else "",
-            "from": names.get(src_cal, "") if src_cal else "",
-            "bad": bad, "result": res, "event_id": a["event_id"],
-        })
-    out: list[dict] = []
-    for g in runs.values():
-        prev = out[-1] if out else None
-        if prev and prev["dry"] and g["dry"] and not g["bad"] and not prev["bad"] and prev["counts"] == g["counts"]:
-            prev["repeats"] += 1
+def contributions(store: Store, now: datetime | None = None) -> dict[int, int]:
+    """Upcoming events each source calendar contributes (series count once)."""
+    now = now or datetime.now(timezone.utc)
+    out: dict[int, int] = {}
+    events = store.events_by_calendar()
+    for c in store.calendars():
+        if not c.is_source:
             continue
-        out.append(g)
-    return out
-
-
-# calendars -----------------------------------------------------------------
-def flows(cals: list[Calendar]) -> dict[int, dict]:
-    """For each calendar: which calendars its events go to, and which it receives from."""
-    live = [c for c in cals if c.enabled]
-    out = {}
-    for c in cals:
-        to = [t.name for t in live if t.id != c.id and t.is_target] if c.enabled and c.is_source else []
-        frm = [s.name for s in live if s.id != c.id and s.is_source] if c.enabled and c.is_target else []
-        out[c.id] = {"to": to, "from": frm}
+        out[c.id] = sum(1 for e in events.get(c.id, []) if not e.get("recurringEventId") and eligibility(e, c, now)[0])
     return out
