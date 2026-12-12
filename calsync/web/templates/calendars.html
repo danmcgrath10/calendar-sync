@@ -23,6 +23,8 @@
     <label class="toggle"><input type="checkbox" name="enabled" value="1" {{ 'checked' if c.enabled }}> Enabled</label>
     <label class="toggle"><input type="checkbox" name="skip_all_day" value="1" {{ 'checked' if c.skip_all_day }}> Skip all-day</label>
     <label class="toggle" title="Copy events without attendees even if someone else created them"><input type="checkbox" name="trust_all_events" value="1" {{ 'checked' if c.trust_all_events }}> Trust all events</label>
+    <input type="text" name="source_label" value="{{ c.source_label }}" maxlength="40" placeholder="Label on copies (optional)"
+      aria-label="Label shown on copies of {{ c.name }}'s events" title="Copies of this calendar's events show as “Busy · label”. Leave empty for plain “Busy” (reveals nothing).">
     <button>Save</button>
   </form>
 </li>{% endfor %}

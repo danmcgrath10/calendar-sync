@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS calendars (
   provider_cal_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', access_role TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'both', enabled INTEGER NOT NULL DEFAULT 1,
   skip_all_day INTEGER NOT NULL DEFAULT 1, trust_all_events INTEGER NOT NULL DEFAULT 0,
+  source_label TEXT NOT NULL DEFAULT '',
   sync_token TEXT, last_synced_at TEXT, last_error TEXT,
   UNIQUE(account_id, provider_cal_id));
 CREATE TABLE IF NOT EXISTS events (
@@ -45,10 +46,16 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        self._migrate()
         if self.get_setting("install_id") is None:
             self.set_setting("install_id", str(uuid.uuid4()))
         if self.get_setting("dry_run") is None:
             self.set_setting("dry_run", "1")
+
+    def _migrate(self) -> None:
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(calendars)")}
+        if "source_label" not in cols:
+            self.db.execute("ALTER TABLE calendars ADD COLUMN source_label TEXT NOT NULL DEFAULT ''")
 
     # settings ---------------------------------------------------------
     def get_setting(self, key: str) -> str | None:
@@ -96,11 +103,12 @@ class Store:
     def calendars(self) -> list[Calendar]:
         return [Calendar(id=r["id"], account_id=r["account_id"], provider_cal_id=r["provider_cal_id"], name=r["name"],
                          access_role=r["access_role"], role=r["role"], enabled=bool(r["enabled"]),
-                         skip_all_day=bool(r["skip_all_day"]), trust_all_events=bool(r["trust_all_events"]))
+                         skip_all_day=bool(r["skip_all_day"]), trust_all_events=bool(r["trust_all_events"]),
+                         source_label=r["source_label"] or "")
                 for r in self.calendar_rows()]
 
     def update_calendar(self, cal_id: int, **fields) -> None:
-        allowed = {"name", "access_role", "role", "enabled", "skip_all_day", "trust_all_events", "sync_token", "last_synced_at", "last_error"}
+        allowed = {"name", "access_role", "role", "enabled", "skip_all_day", "trust_all_events", "source_label", "sync_token", "last_synced_at", "last_error"}
         assert set(fields) <= allowed, fields
         if fields:
             cols = ", ".join(f"{k}=?" for k in fields)

@@ -151,3 +151,15 @@ def test_untagged_instance_exceptions_of_our_series_still_converge():
             "originalStartTime": {"dateTime": "2027-01-04T17:00:00Z"}}
     p = plan({1: [master, moved, cancelled], 2: [series_copy, patched, gone]}, [A, B])
     assert len(p) == 0, p.actions
+
+
+def test_source_label_is_opt_in():
+    labelled = replace(A, source_label="personal")
+    p = plan({1: [ev("e1")]}, [labelled, B])
+    assert p.actions[0].body["summary"] == "Busy · personal"
+    p = plan({1: [ev("e1")]}, [A, B])
+    assert p.actions[0].body["summary"] == "Busy"
+    # Changing the label later updates existing copies in place.
+    w = written(plan({1: [ev("e1")]}, [A, B]))
+    p = plan({1: [ev("e1")], **w}, [labelled, B])
+    assert p.summary()["update"] == 1 and p.summary()["insert"] == 0

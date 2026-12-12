@@ -32,7 +32,7 @@ def _time(t: dict) -> dict:
 def copy_body(install: str, src_cal: Calendar, src: dict, target: Calendar) -> dict:
     body = {
         "id": copy_event_id(install, src_cal.id, src["id"], target.id),
-        "summary": BUSY,
+        "summary": f"{BUSY} · {src_cal.source_label}" if src_cal.source_label else BUSY,
         "visibility": "private",
         "transparency": "opaque",
         "status": "confirmed",

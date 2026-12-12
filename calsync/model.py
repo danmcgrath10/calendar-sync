@@ -20,6 +20,9 @@ class Calendar:
     # When an event has no attendees we only copy it if the authenticated user
     # created it, unless the calendar is trusted (e.g. your own primary calendar).
     trust_all_events: bool = False
+    # Optional label shown on copies *of this calendar's events*, e.g. "personal" ->
+    # "Busy · personal". Empty keeps the plain "Busy" (reveals nothing about the source).
+    source_label: str = ""
 
     @property
     def writable(self) -> bool:
