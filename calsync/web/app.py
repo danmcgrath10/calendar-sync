@@ -131,11 +131,11 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
 
     @app.post("/calendars/{cal_id}")
     def edit_calendar(cal_id: int, role: str = Form(...), enabled: str = Form(""), skip_all_day: str = Form(""),
-                      trust_all_events: str = Form("")):
+                      trust_all_events: str = Form(""), label: str = Form("")):
         if role not in ("source", "target", "both"):
             raise HTTPException(400, "bad role")
         ctx.store.update_calendar(cal_id, role=role, enabled=int(bool(enabled)), skip_all_day=int(bool(skip_all_day)),
-                                  trust_all_events=int(bool(trust_all_events)))
+                                  trust_all_events=int(bool(trust_all_events)), label=label.strip()[:40])
         return back("/calendars", "Saved. Changes apply on the next run (preview on the dashboard).")
 
     @app.get("/calendars/{cal_id}/remove", response_class=HTMLResponse)

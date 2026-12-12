@@ -9,6 +9,7 @@ from .config import Settings
 from .engine import plan_sync
 from .executor import BreakerTripped, Limits, LoopDetected, RunResult, WriteGuard, execute
 from .model import Plan, SourceRef
+from .notify import maybe_alert
 from .providers.base import Provider, SyncTokenExpired
 from .store import Store, utcnow
 
@@ -69,6 +70,7 @@ def run_once(store: Store, providers: ProviderFactory, settings: Settings, *, dr
     halted = store.get_setting("halted")
     if halted:
         r = RunResult(dry_run=dry, planned={}, errors=[f"halted: {halted} (clear it in the UI after investigating)"])
+        maybe_alert(store, settings.ntfy_url, "halted", r.errors)
         return r
     run_id = store.start_run(dry)
     refresh_calendars(store, providers)
@@ -92,4 +94,5 @@ def run_once(store: Store, providers: ProviderFactory, settings: Settings, *, dr
     if status == "ok" and result.errors:
         status = "partial"
     store.finish_run(run_id, planned=result.planned, applied=result.applied, errors=result.errors, status=status, log=result.log)
+    maybe_alert(store, settings.ntfy_url, status, result.errors)
     return result

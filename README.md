@@ -56,3 +56,4 @@ calsync status | clear-halt
 | `CALSYNC_WRITE_ALLOWLIST` | — | restrict writes to these calendar ids |
 | `CALSYNC_MAX_CREATES` / `CALSYNC_MAX_DELETES` | 150 / 50 | breaker |
 | `CALSYNC_INTERVAL_MIN` | 5 | schedule |
+| `CALSYNC_NTFY_URL` | — | ntfy topic URL for alerts when a run errors, pauses (breaker) or halts; counts only, no event details. Test with `calsync notify-test` |

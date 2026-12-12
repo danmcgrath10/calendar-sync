@@ -95,3 +95,11 @@ def test_pages_render_mobile_friendly(client):
     # Audit log shows calendar names, not internal ids; run history decodes the planned summary.
     assert "Family" in c.get("/activity").text
     assert "insert 1" in c.get("/").text
+
+
+def test_calendar_label_saved_and_trimmed(client):
+    c, ctx, _ = client
+    cal_id = ctx.store.calendars()[0].id
+    c.post(f"/calendars/{cal_id}", data={"role": "both", "enabled": "1", "label": "  personal  "}, headers={"origin": "http://localhost"})
+    assert ctx.store.calendars()[0].label == "personal"
+    assert 'value="personal"' in c.get("/calendars").text

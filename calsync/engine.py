@@ -29,10 +29,15 @@ def _time(t: dict) -> dict:
     return {k: t[k] for k in ("dateTime", "date", "timeZone") if k in t}
 
 
+def copy_title(src_cal: Calendar) -> str:
+    label = (src_cal.label or "").strip()
+    return f"{BUSY} ({label})" if label else BUSY
+
+
 def copy_body(install: str, src_cal: Calendar, src: dict, target: Calendar) -> dict:
     body = {
         "id": copy_event_id(install, src_cal.id, src["id"], target.id),
-        "summary": BUSY,
+        "summary": copy_title(src_cal),
         "visibility": "private",
         "transparency": "opaque",
         "status": "confirmed",

@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     pg.add_argument("--yes", action="store_true", help="actually delete (default is a dry-run listing)")
     sub.add_parser("status", help="mode, calendars, last runs")
     sub.add_parser("clear-halt", help="resume after a loop-detection halt")
+    sub.add_parser("notify-test", help="send a test alert to CALSYNC_NTFY_URL")
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -71,6 +72,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{c['id']}] {c['name']} ({c['account_email']}) access={c['access_role']} role={c['role']} enabled={bool(c['enabled'])} err={c['last_error']}")
         for r in ctx.store.recent_runs(5):
             print(f"  run {r['id']} {r['started_at']} {'dry' if r['dry_run'] else 'live'} {r['status']} planned={r['planned']} errors={r['errors']}")
+        return 0
+    if args.cmd == "notify-test":
+        if not ctx.settings.ntfy_url:
+            print("CALSYNC_NTFY_URL is not set")
+            return 2
+        from .notify import send
+        send(ctx.settings.ntfy_url, "calsync test alert", "Alerts are working. You'll get one when a sync run fails, pauses or halts.", tags="calendar")
+        print("sent")
         return 0
     if args.cmd == "clear-halt":
         ctx.store.set_setting("halted", None)
