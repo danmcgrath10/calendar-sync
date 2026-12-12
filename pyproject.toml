@@ -30,7 +30,7 @@ build-backend = "setuptools.build_meta"
 include = ["calsync*"]
 
 [tool.setuptools.package-data]
-"calsync.web" = ["templates/*.html"]
+"calsync.web" = ["templates/*.html", "static/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

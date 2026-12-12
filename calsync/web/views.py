@@ -191,6 +191,10 @@ def _loads(raw, default):
         return default
 
 
+def _dry(r) -> bool:
+    return bool(r["dry_run"]) if "dry_run" in r.keys() else False
+
+
 def run_groups(runs) -> list[RunGroup]:
     """Collapse consecutive runs that changed nothing into one line. Input newest first."""
     groups: list[RunGroup] = []
@@ -205,7 +209,9 @@ def run_groups(runs) -> list[RunGroup]:
             kind = "changed"
         else:
             kind = "quiet"
-        if kind == "quiet" and groups and groups[-1].kind == "quiet":
+        same = groups and groups[-1].kind == kind and groups[-1].planned == planned and not errors \
+            and _dry(groups[-1].last) == _dry(r) and not r["applied"] and not groups[-1].last["applied"]
+        if kind in ("quiet", "changed") and same:  # quiet runs, and dry runs that keep planning the same thing
             g = groups[-1]
             g.first = r
             g.count += 1

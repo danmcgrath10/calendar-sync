@@ -270,4 +270,25 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
         deleted = purge(ctx.store, ctx.provider, ctx.settings, dry_run=False)
         return back("/", f"Purged {len(deleted)} copies. Mode switched to dry-run so they aren't recreated.")
 
+    # home-screen app ---------------------------------------------------
+    static = Path(__file__).parent / "static"
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"name": "calsync", "short_name": "calsync", "start_url": "/", "scope": "/", "display": "standalone",
+                             "background_color": "#f2f5f8", "theme_color": "#0a66c2",
+                             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                       {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
+                            media_type="application/manifest+json")
+
+    @app.get("/{name}.png", include_in_schema=False)
+    def icon(name: str):
+        from fastapi.responses import FileResponse
+
+        if name not in ("icon-180", "icon-192", "icon-512"):
+            raise HTTPException(404)
+        return FileResponse(static / f"{name}.png", media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
     return app

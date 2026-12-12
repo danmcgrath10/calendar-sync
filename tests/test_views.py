@@ -71,3 +71,10 @@ def test_golive_preview_respects_allowlist():
     assert (p.name, p.add, p.allowed) == ("Work", 1, False)
     (p,) = views.golive(s, None, NOW)
     assert p.allowed
+
+
+def test_repeated_identical_dry_runs_collapse():
+    from calsync.web.views import run_groups
+    row = lambda i: {"id": i, "status": "ok", "planned": '{"insert": 8}', "errors": "[]", "applied": 0, "dry_run": 1, "started_at": f"2026-12-12T02:0{i}:00Z"}
+    gs = run_groups([row(3), row(2), row(1)])
+    assert len(gs) == 1 and gs[0].count == 3 and gs[0].kind == "changed"

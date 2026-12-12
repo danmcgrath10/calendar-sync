@@ -151,3 +151,10 @@ def test_untagged_instance_exceptions_of_our_series_still_converge():
             "originalStartTime": {"dateTime": "2027-01-04T17:00:00Z"}}
     p = plan({1: [master, moved, cancelled], 2: [series_copy, patched, gone]}, [A, B])
     assert len(p) == 0, p.actions
+
+
+def test_exceptions_of_a_deleted_series_are_not_resurrected():
+    master = ev("r", status="cancelled", recurrence=["RRULE:FREQ=WEEKLY"])
+    moved = ev("r_20261221T170000Z", start="2026-12-21T19:00:00Z", end="2026-12-21T20:00:00Z",
+               recurringEventId="r", originalStartTime={"dateTime": "2026-12-21T17:00:00Z"})
+    assert len(plan({1: [master, moved]}, [A, B])) == 0

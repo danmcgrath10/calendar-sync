@@ -161,8 +161,9 @@ def plan_sync(install: str, calendars: list[Calendar], events: dict[int, list[di
                         )
                     else:
                         desired[(t.id, iid)] = _Desired("cancel", ref)
-            elif inst_ok:
+            elif inst_ok and master is not None and master.get("status") != "cancelled":
                 # Series not copied (e.g. declined) but this one instance is: standalone copy.
+                # (A deleted series takes its exceptions with it, even if Google still lists them.)
                 for t in fan_out(e):
                     body = copy_body(install, src_cal, e, t)
                     body.pop("recurrence", None)

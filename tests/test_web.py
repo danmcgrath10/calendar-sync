@@ -105,3 +105,11 @@ def test_calendar_label_saved_and_trimmed(client):
     c.post(f"/calendars/{cal_id}", data={"role": "both", "enabled": "1", "label": "  personal  "}, headers={"origin": "http://localhost"})
     assert ctx.store.calendars()[0].label == "personal"
     assert 'value="personal"' in c.get("/calendars").text
+
+
+def test_home_screen_app_assets(client):
+    c, _, _ = client
+    m = c.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.json()["display"] == "standalone"
+    assert c.get("/icon-180.png").headers["content-type"] == "image/png"
+    assert c.get("/evil.png").status_code == 404

@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="calsync">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
 <title>calsync</title>
 <style>
 /* Planner paper, ink, and the calendars' own colours. Colour means "which calendar";
@@ -119,8 +122,9 @@ details.id code{font-size:.78rem;color:var(--graphite);overflow-wrap:anywhere}
 
 /* ---- targets preview ---- */
 .targets{display:grid;gap:.6rem;margin:.6rem 0}
-.target{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.6rem .8rem;border:1px solid var(--rule);border-radius:12px}
-.target .what{text-align:right;color:var(--graphite);font-size:.9rem}
+.target{display:flex;flex-direction:column;gap:.15rem;padding:.6rem .8rem;border:1px solid var(--rule);border-radius:12px}
+.target .cal b{white-space:normal;overflow:visible;text-overflow:clip}
+.target .what{color:var(--graphite);font-size:.9rem}
 .blocked{color:var(--pending)}
 
 /* ---- calendars ---- */

@@ -70,7 +70,7 @@
       <div class="what">Checking now…</div>
     {% else %}
       <div class="what">{% if g.kind == 'problem' %}{{ {'breaker': 'Paused: too many changes at once', 'halted': 'Halted by loop protection', 'partial': 'Some changes failed'}.get(g.last.status, 'Problem') }}{% elif g.last.dry_run %}Would {{ phrase(g.planned) }}{% else %}{{ phrase(g.planned, True)|capitalize }}{% endif %}</div>
-      <div class="meta"><time datetime="{{ g.last.started_at }}">{{ g.last.started_at }}</time>{% if g.last.dry_run %}, dry run{% endif %}{% if g.kind == 'problem' and g.planned %}, planned to {{ phrase(g.planned) }}{% endif %}</div>
+      <div class="meta">{% if g.count > 1 %}{{ g.count }} dry runs, <time datetime="{{ g.first.started_at }}">{{ g.first.started_at }}</time> to {% endif %}<time datetime="{{ g.last.started_at }}">{{ g.last.started_at }}</time>{% if g.last.dry_run and g.count == 1 %}, dry run{% endif %}{% if g.kind == 'problem' and g.planned %}, planned to {{ phrase(g.planned) }}{% endif %}</div>
       {% if g.last.status == 'partial' %}{% for e in g.errors[:3] %}<div class="err">{{ e }}</div>{% endfor %}{% endif %}
       {% if g.last.status == 'breaker' %}<div class="meta">Nothing was written. calsync pauses when one check would add more than {{ max_creates }} or remove more than {{ max_deletes }} copies.</div>{% endif %}
       {% if g.last.status == 'breaker' and loop.first %}<form method="post" action="/run" class="actions"><input type="hidden" name="allow_bulk" value="1"><button data-busy="Checking…">Allow this many changes and check again</button></form>{% endif %}
