@@ -163,3 +163,10 @@ def test_source_label_is_opt_in():
     w = written(plan({1: [ev("e1")]}, [A, B]))
     p = plan({1: [ev("e1")], **w}, [labelled, B])
     assert p.summary()["update"] == 1 and p.summary()["insert"] == 0
+
+
+def test_exceptions_of_a_deleted_series_are_not_resurrected():
+    master = ev("r", status="cancelled", recurrence=["RRULE:FREQ=WEEKLY"])
+    moved = ev("r_20261221T170000Z", start="2026-12-21T19:00:00Z", end="2026-12-21T20:00:00Z",
+               recurringEventId="r", originalStartTime={"dateTime": "2026-12-21T17:00:00Z"})
+    assert len(plan({1: [master, moved]}, [A, B])) == 0

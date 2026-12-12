@@ -56,6 +56,10 @@ class FakeProvider:
 
     def insert(self, cal: str, body: dict) -> dict:
         self._check_writable(cal)
+        body = dict(body)
+        body.setdefault("id", f"g{next(self._seq):08d}")  # Google assigns ids when none is given
+        body.setdefault("status", "confirmed")
+        body.setdefault("creator", {"self": True})
         if body["id"] in self.events[cal]:
             raise Conflict(body["id"])
         self.writes.append(("insert", cal, body["id"]))
@@ -81,6 +85,8 @@ class FakeProvider:
             "originalStartTime": _suffix_to_start(suffix),
             "status": "confirmed",
             "summary": master.get("summary"),
+            "creator": copy.deepcopy(master.get("creator")),
+            "iCalUID": master.get("iCalUID"),
             # Deliberately untagged: the engine must not rely on tag inheritance.
         }
         self.events[cal][event_id] = inst
