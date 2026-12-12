@@ -1,33 +1,41 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2>Accounts</h2>
-{% if accounts %}<ul class="list">
-{% for a in accounts %}<li class="row">
-  <div style="min-width:0"><strong style="overflow-wrap:anywhere">{{ a.email }}</strong>
-    <div class="sub {{ 'bad' if a.status != 'ok' }}">{{ a.status }}{% if a.last_error %} · {{ a.last_error }}{% endif %}</div></div>
-  <a class="btn" href="/accounts/{{ a.id }}/pick">Pick calendars</a>
-</li>{% endfor %}
-</ul>{% else %}<p class="empty">No accounts connected yet.</p>{% endif %}
-<div class="actions"><a class="btn primary" href="/accounts/connect">+ Connect Google account</a></div></div>
-
-<div class="card"><h2>Calendars</h2>
-{% if rows %}<ul class="list">
-{% for c in rows %}<li>
+<div class="card"><h2>Calendars <small>Changes save as you make them and apply on the next check.</small></h2>
+{% if rows %}<ul class="list cals">
+{% for c in rows %}{% set f = flows[c.id] %}<li class="{{ 'off' if not c.enabled }}">
+  <form method="post" action="/calendars/{{ c.id }}" class="autosave">
   <div class="row" style="align-items:flex-start">
-    <div style="min-width:0"><strong>{{ c.name }}</strong>
-      <div class="sub">{{ c.account_email }} · {{ c.access_role }}{% if c.access_role not in ('owner','writer') %} · <span class="warn">source only</span>{% endif %}</div>
+    <div style="min-width:0;flex:1"><strong class="cal-name">{{ c.name }}</strong>
+      <div class="sub">{{ c.account_email }}{% if c.access_role not in ('owner','writer') %} · <span class="warn">read-only, can only share</span>{% endif %}{% if copies.get(c.id) %} · holds {{ copies[c.id] }} busy block{{ 's' if copies[c.id] != 1 }}{% endif %}</div>
       {% if c.last_error %}<div class="sub bad">{{ c.last_error }}</div>{% endif %}</div>
-    <a class="btn danger" href="/calendars/{{ c.id }}/remove" style="padding:.25rem .85rem;font-size:.9rem">Remove…</a>
+    <label class="switch" title="Include this calendar in sync"><input type="checkbox" name="enabled" value="1" {{ 'checked' if c.enabled }} aria-label="Sync {{ c.name }}"><span></span></label>
   </div>
-  <form method="post" action="/calendars/{{ c.id }}" class="cal-settings">
-    <select name="role" aria-label="Role for {{ c.name }}">{% for r in ('both','source','target') %}<option value="{{ r }}" {{ 'selected' if c.role == r }}>{{ {'both': 'Source + target', 'source': 'Source only', 'target': 'Target only'}[r] }}</option>{% endfor %}</select>
-    <label class="toggle"><input type="checkbox" name="enabled" value="1" {{ 'checked' if c.enabled }}> Enabled</label>
-    <label class="toggle"><input type="checkbox" name="skip_all_day" value="1" {{ 'checked' if c.skip_all_day }}> Skip all-day</label>
-    <label class="toggle" title="Copy events without attendees even if someone else created them"><input type="checkbox" name="trust_all_events" value="1" {{ 'checked' if c.trust_all_events }}> Trust all events</label>
-    <input type="text" name="source_label" value="{{ c.source_label }}" maxlength="40" placeholder="Label on copies (optional)"
-      aria-label="Label shown on copies of {{ c.name }}'s events" title="Copies of this calendar's events show as “Busy · label”. Leave empty for plain “Busy” (reveals nothing).">
-    <button>Save</button>
+  <fieldset class="seg" aria-label="Role for {{ c.name }}">
+    {% for r, label in (('both', 'Both ways'), ('source', 'Share only'), ('target', 'Receive only')) %}
+    <label><input type="radio" name="role" value="{{ r }}" {{ 'checked' if c.role == r }} {{ 'disabled' if r != 'source' and c.access_role not in ('owner','writer') }}><span>{{ label }}</span></label>{% endfor %}
+  </fieldset>
+  <p class="flow">{% if not c.enabled %}Not synced.{% else %}
+    {% if f.to %}Its events show as busy on {% for n in f.to %}<b>{{ n }}</b>{{ ', ' if not loop.last }}{% endfor %}.{% elif c.role in ('source','both') %}Shares its events, but there's nowhere to copy them yet.{% endif %}
+    {% if f['from'] %}Gets busy blocks from {% for n in f['from'] %}<b>{{ n }}</b>{{ ', ' if not loop.last }}{% endfor %}.{% endif %}{% endif %}</p>
+  <details class="opts"><summary>Options</summary>
+    <label class="toggle"><input type="checkbox" name="skip_all_day" value="1" {{ 'checked' if c.skip_all_day }}> Skip all-day events</label>
+    <label class="toggle"><input type="checkbox" name="trust_all_events" value="1" {{ 'checked' if c.trust_all_events }}> Copy events other people added here too</label>
+    <label class="field">Label on copies <span class="sub">optional, e.g. “family”: copies read “Busy · family”. Empty reveals nothing.</span>
+      <input type="text" name="source_label" value="{{ c.source_label }}" maxlength="40" placeholder="none"></label>
+    <div class="row"><button class="nojs-only">Save</button><a class="btn danger" href="/calendars/{{ c.id }}/remove">Remove from calsync…</a></div>
+  </details>
+  <span class="saved" role="status" aria-live="polite"></span>
   </form>
 </li>{% endfor %}
 </ul>{% else %}<p class="empty">No calendars yet. Connect an account, then pick its calendars.</p>{% endif %}
 </div>
+
+<div class="card"><h2>Accounts</h2>
+{% if accounts %}<ul class="list">
+{% for a in accounts %}<li class="row">
+  <div style="min-width:0"><strong style="overflow-wrap:anywhere">{{ a.email }}</strong>
+    <div class="sub {{ 'bad' if a.status != 'ok' }}">{{ 'connected' if a.status == 'ok' else a.status }}{% if a.last_error %} · {{ a.last_error }}{% endif %}</div></div>
+  <a class="btn" href="/accounts/{{ a.id }}/pick">Pick calendars</a>
+</li>{% endfor %}
+</ul>{% else %}<p class="empty">No accounts connected yet.</p>{% endif %}
+<div class="actions"><a class="btn primary" href="/accounts/connect">+ Connect Google account</a></div></div>
 {% endblock %}

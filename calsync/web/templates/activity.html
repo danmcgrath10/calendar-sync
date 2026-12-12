@@ -1,13 +1,14 @@
 {% extends "base.html" %}{% block body %}
-<div class="card"><h2>Audit log</h2>
-{% if audit %}<table class="stack log"><thead><tr><th>At</th><th>Run</th><th>Action</th><th>Calendar</th><th>Event</th><th>Result</th></tr></thead><tbody>
-{% for a in audit %}{% set bad = a.result and (a.result.startswith('error') or a.result.startswith('loop')) %}<tr>
-<td class="lead c-at" data-label="At"><time datetime="{{ a.at }}">{{ a.at }}</time></td>
-<td data-label="Run" class="c-run">#{{ a.run_id }}</td>
-<td data-label="Action" class="c-act">{{ a.action }}</td>
-<td data-label="Calendar" class="c-cal">{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td>
-<td data-label="Event" class="c-ev"><code>{{ a.event_id }}</code></td>
-<td data-label="Result" class="c-res {{ 'bad' if bad }}">{{ a.result }}</td></tr>{% endfor %}
-</tbody></table>{% else %}<p class="empty">Nothing logged yet.</p>{% endif %}
+<div class="card"><h2>Activity <small>What each run wrote, newest first. Repeated dry runs that would do the same thing are shown once.</small></h2>
+{% if runs %}{% for r in runs %}
+<details class="grp" {{ 'open' if loop.first and r['items']|length <= 12 }}>
+  <summary><span class="grp-name"><time datetime="{{ r.at }}">{{ r.at }}</time>{% if r.dry %} <span class="pill dry small">dry-run{% if r.repeats > 1 %} ×{{ r.repeats }}{% endif %}</span>{% endif %}</span>
+    <span class="grp-count {{ 'bad' if r.bad }}">{% for verb, n in r.counts.items() %}{{ 'would be ' if r.dry }}{{ verb }} {{ n }}{{ ', ' if not loop.last }}{% endfor %}{% if r.bad %} · {{ r.bad }} failed{% endif %}</span></summary>
+  <ul class="items">{% for it in r['items'][:200] %}<li class="{{ 'bad' if it.bad }}" title="{{ it.event_id }}">
+    <span class="it-main"><span class="it-title">{{ it.text }}</span>
+      <span class="sub">{{ it.when }}{% if it.from %} · from {{ it.from }}{% endif %}{% if it.bad %} · {{ it.result }}{% endif %}</span></span></li>{% endfor %}
+    {% if r['items']|length > 200 %}<li class="sub">… {{ r['items']|length - 200 }} more</li>{% endif %}</ul>
+</details>{% endfor %}
+{% else %}<p class="empty">Nothing logged yet.</p>{% endif %}
 </div>
 {% endblock %}

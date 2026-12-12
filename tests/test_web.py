@@ -43,7 +43,8 @@ def test_run_now_is_dry_by_default_and_live_needs_confirmation(client):
     h = {"origin": "http://localhost"}
     r = c.post("/run", headers=h, follow_redirects=False)
     assert r.status_code == 303 and prov.writes == []
-    assert "insert" in c.get("/").text
+    page = c.get("/").text
+    assert "would add" in page and "Going live will write" in page
     c.post("/mode", data={"mode": "live", "confirm": "nope"}, headers=h)
     assert ctx.store.dry_run
     c.post("/mode", data={"mode": "live", "confirm": "LIVE"}, headers=h)
@@ -94,7 +95,7 @@ def test_pages_render_mobile_friendly(client):
         assert 'name="viewport"' in r.text
     # Audit log shows calendar names, not internal ids; run history decodes the planned summary.
     assert "Family" in c.get("/activity").text
-    assert "insert 1" in c.get("/").text
+    assert "would add 1" in c.get("/").text
 
 
 def test_week_view_renders(client):
@@ -112,3 +113,37 @@ def test_alert_test_button_without_config(client):
     c, ctx, _ = client
     r = c.post("/alerts/test", headers={"origin": "http://localhost"})
     assert "Alerts are off" in r.text
+
+
+def test_ui_speaks_plainly_and_escapes_names(client):
+    c, ctx, prov = client
+    h = {"origin": "http://localhost"}
+    cid = ctx.store.calendars()[0].id
+    ctx.store.update_calendar(cid, name="<b>Fam</b>")
+    c.post("/run", headers=h)
+    home = c.get("/").text
+    assert "cs00" not in home  # no raw copy ids on the status page
+    assert "Dry-run" in home and "Check now" in home
+    cals = c.get("/calendars").text
+    assert "<b>Fam</b>" not in cals and "&lt;b&gt;Fam&lt;/b&gt;" in cals
+    assert "Both ways" in cals and "busy on" in cals
+    act = c.get("/activity").text
+    assert "would be added on" in act
+
+
+def test_quiet_runs_collapse(client):
+    c, ctx, prov = client
+    h = {"origin": "http://localhost"}
+    c.post("/run", headers=h)
+    ctx.store.set_setting("dry_run", "0")
+    for _ in range(3):
+        c.post("/run", headers=h, data={"allow_bulk": "1"})
+    assert "2 checks since" in c.get("/").text
+
+
+def test_home_screen_app_assets(client):
+    c, _, _ = client
+    m = c.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.json()["display"] == "standalone"
+    assert c.get("/icon-180.png").headers["content-type"] == "image/png"
+    assert c.get("/evil.png").status_code == 404

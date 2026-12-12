@@ -1,45 +1,65 @@
 {% extends "base.html" %}{% block body %}
+<section class="hero st-{{ health.state }}">
+  <div class="hero-main">
+    <span class="hero-dot" aria-hidden="true"></span>
+    <div><h1>{{ health.headline }}</h1>
+      {% if health.detail %}<p class="muted">{{ health.detail|join(' · ') }} · every {{ interval }} min</p>{% endif %}</div>
+  </div>
+  {% if copies and copies|map(attribute=1)|sum > 0 %}<div class="stats">{% for name, n in copies %}<div class="stat"><b>{{ n }}</b><span>{{ name }}</span></div>{% endfor %}</div>
+  <p class="sub stats-note">Busy blocks calsync keeps on each calendar.</p>{% endif %}
+  <form method="post" action="/run" class="actions"><button class="primary" data-busy="Checking…">Check now</button></form>
+</section>
+
+{% if dry_run %}
+<div class="card golive">
+  <h2>Go live</h2>
+  {% if golive %}
+  <p>Going live will write:</p>
+  <ul class="plain">{% for g in golive %}<li class="{{ 'muted' if g.blocked }}"><strong>{{ g.name }}</strong>:
+    {% set parts = [] %}{% if g.add %}{% set _ = parts.append(g.add ~ ' new busy block' ~ ('s' if g.add != 1)) %}{% endif %}{% if g.change %}{% set _ = parts.append(g.change ~ ' changed') %}{% endif %}{% if g.remove %}{% set _ = parts.append(g.remove ~ ' removed') %}{% endif %}{{ parts|join(', ') }}
+    {% if g.blocked %}<span class="pill muted">blocked by test allowlist</span>{% endif %}</li>{% endfor %}</ul>
+  {% if over_limit %}<p class="warn">That's more than the per-run safety limit, so the first live run needs "Run with bulk allowed" below.</p>{% endif %}
+  {% else %}<p>Nothing to write yet. Going live just means future changes get copied.</p>{% endif %}
+  <p class="sub">Copies are private, titled “Busy”, with no guests, location or description.</p>
+  <form method="post" action="/mode" class="confirm"><input type="hidden" name="mode" value="live">
+    <input type="text" name="confirm" placeholder="type LIVE to confirm" aria-label="Type LIVE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <button class="danger">Switch to live</button></form>
+</div>
+{% endif %}
+
 <div class="card">
-  <h2>Status</h2>
-  {% set last = runs[0] if runs else None %}
-  <p>Last run:
-  {% if last %}<time datetime="{{ last.finished_at or last.started_at }}">{{ last.finished_at or last.started_at }}</time> · <strong class="{{ 'bad' if last.status not in ('ok', 'running') }}">{{ last.status }}</strong>{% if last.dry_run %} <span class="muted">(dry-run)</span>{% endif %}{% else %}never{% endif %}</p>
-  <p class="muted">Runs every {{ interval }} min · phone alerts {{ 'on' if alerts_on else 'off' }}.</p>
+  <h2>{{ 'What a run would do' if dry_run else 'Next run will' }} <small>Based on the last check; the next run re-reads your calendars first.</small></h2>
+  {% if groups %}
+  {% for g in groups %}<details class="grp" {{ 'open' if loop.first and g.items|length <= 12 }}>
+    <summary><span class="grp-name">{{ g.target }}</span><span class="grp-count">{% for verb, n in g.counts.items() %}{{ verb|lower }} {{ n }}{{ ', ' if not loop.last }}{% endfor %}</span></summary>
+    <ul class="items">{% for it in g.items[:200] %}<li><span class="verb v-{{ it.verb.split()[0]|lower }}">{{ it.verb }}</span>
+      <span class="it-main"><span class="it-title">{{ it.title }}</span><span class="sub">{{ it.when }}{% if it.origin %} · from {{ it.origin }}{% endif %}</span></span></li>{% endfor %}
+      {% if g.items|length > 200 %}<li class="sub">… {{ g.items|length - 200 }} more</li>{% endif %}</ul>
+  </details>{% endfor %}
+  <p class="sub">Titles are shown here only; copies just say “Busy”.</p>
+  {% else %}<p class="empty">Nothing to change. Everything is in sync.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Recent checks</h2>
+  {% if run_groups %}<ul class="runs">{% for r in run_groups %}
+  <li class="{{ 'bad' if r.errors or r.status not in ('ok', 'running') }}">
+    <span class="run-when">{% if r.count > 1 %}{{ r.count }} checks since <time datetime="{{ r.first }}">{{ r.first }}</time>{% else %}<time datetime="{{ r.last }}">{{ r.last }}</time>{% endif %}</span>
+    <span class="run-what">{% if r.status not in ('ok', 'running') %}{{ r.status }} · {% endif %}{{ r.text }}{% if r.applied %} · wrote {{ r.applied }}{% endif %}{% if r.dry %} <span class="pill dry small">dry-run</span>{% endif %}</span>
+    {% if r.errors %}<details class="err"><summary>{{ r.errors|length }} problem{{ 's' if r.errors|length != 1 }}</summary><code>{{ r.errors|join('\n') }}</code></details>{% endif %}
+  </li>{% endfor %}</ul>
+  <p class="sub"><a href="/activity">Full activity →</a></p>
+  {% else %}<p class="empty">No runs yet.</p>{% endif %}
+</div>
+
+<details class="card more">
+  <summary><h2>More</h2></summary>
   <div class="actions">
-    <form method="post" action="/run"><button class="primary" data-busy="Running…">Run now</button></form>
     <form method="post" action="/run"><input type="hidden" name="allow_bulk" value="1"><button data-busy="Running…" title="Bypass the circuit breaker for this run">Run with bulk allowed</button></form>
     {% if alerts_on %}<form method="post" action="/alerts/test"><button>Send test alert</button></form>{% endif %}
+    {% if not dry_run %}<form method="post" action="/mode"><input type="hidden" name="mode" value="dry"><button>Pause (switch to dry-run)</button></form>{% endif %}
+    <a class="btn danger" href="/purge">Remove all copies…</a>
   </div>
-</div>
-<div class="card">
-  <h2>Mode</h2>
-  {% if dry_run %}
-  <p>Dry-run: runs read calendars and record what they <em>would</em> do. Nothing is written.</p>
-  <form method="post" action="/mode" class="confirm"><input type="hidden" name="mode" value="live">
-    <input type="text" name="confirm" placeholder="type LIVE" aria-label="Type LIVE to confirm" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-    <button class="danger">Switch to live</button></form>
-  {% else %}
-  <p class="bad">Live: runs write Busy copies to your calendars.</p>
-  <form method="post" action="/mode" class="actions"><input type="hidden" name="mode" value="dry"><button>Switch to dry-run</button></form>
-  {% endif %}
-</div>
-<div class="card">
-  <h2>Pending plan <small>From cached state; the next run re-pulls first.</small></h2>
-  <div class="pills">{% for k, v in plan.summary().items() if v %}<span class="pill muted">{{ k }} {{ v }}</span>{% endfor %}</div>
-  {% if plan.actions %}<table class="stack"><thead><tr><th>Action</th><th>Calendar</th><th>Event</th></tr></thead><tbody>
-  {% for a in plan.actions[:100] %}<tr><td class="lead" data-label="Action">{{ a.__class__.__name__ }}</td><td data-label="Calendar">{{ cal_names.get(a.calendar_id, a.calendar_id) }}</td><td data-label="Event"><code>{{ a.event_id }}</code></td></tr>{% endfor %}
-  </tbody></table>{% if plan.actions|length > 100 %}<p class="muted">… {{ plan.actions|length - 100 }} more</p>{% endif %}
-  {% else %}<p class="empty">Nothing to do.</p>{% endif %}
-</div>
-<div class="card"><h2>Recent runs</h2>
-{% if runs %}<table class="stack"><thead><tr><th>Started</th><th>Mode</th><th>Status</th><th>Planned</th><th>Applied</th><th>Errors</th></tr></thead><tbody>
-{% for r in runs %}{% set has_err = r.errors and r.errors != '[]' %}<tr>
-<td class="lead" data-label="Started"><time datetime="{{ r.started_at }}">{{ r.started_at }}</time></td>
-<td data-label="Mode">{{ 'dry' if r.dry_run else 'live' }}</td>
-<td data-label="Status" class="{{ 'bad' if r.status not in ('ok', 'running') }}">{{ r.status }}</td>
-<td data-label="Planned">{% set pl = r.planned|fromjson %}{% if pl is mapping %}{% for k, v in pl.items() if v %}{{ k }} {{ v }}{{ ', ' if not loop.last }}{% else %}<span class="muted">nothing</span>{% endfor %}{% else %}<code>{{ r.planned }}</code>{% endif %}</td>
-<td data-label="Applied">{{ r.applied }}</td>
-<td data-label="Errors" class="{{ 'bad' if has_err }}">{% if has_err %}{% set errs = r.errors|fromjson %}<code>{{ errs|join('; ') if errs is sequence and errs is not string else errs }}</code>{% else %}<span class="muted">none</span>{% endif %}</td></tr>{% endfor %}
-</tbody></table>{% else %}<p class="empty">No runs yet.</p>{% endif %}
-</div>
+  <p class="sub">Phone alerts are {{ 'on' if alerts_on else 'off' }}.</p>
+</details>
 {% endblock %}

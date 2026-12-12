@@ -94,11 +94,31 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
 
         return RedirectResponse(path + (f"?msg={quote(msg)}" if msg else ""), status_code=303)
 
+    def zone():
+        from dateutil import tz as dtz
+
+        return dtz.gettz(ctx.settings.display_tz) if ctx.settings.display_tz else dtz.tzlocal()
+
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, msg: str | None = None):
+        from datetime import datetime, timezone
+
+        from . import views
+
+        cals = ctx.store.calendars()
+        events = ctx.store.events_by_calendar()
         plan = current_plan(ctx.store)
-        return render(request, "index.html", plan=plan, alerts_on=bool(ctx.settings.ntfy_url), runs=ctx.store.recent_runs(10), msg=msg,
-                      cal_names={c.id: c.name for c in ctx.store.calendars()}, interval=ctx.settings.interval_minutes)
+        runs = ctx.store.recent_runs(200)
+        copies = views.copies_by_calendar(events, ctx.store.install_id)
+        return render(request, "index.html", plan=plan, msg=msg, alerts_on=bool(ctx.settings.ntfy_url),
+                      health=views.health(runs, halted=ctx.store.get_setting("halted"), dry_run=ctx.store.dry_run, pending=len(plan),
+                                          interval_min=ctx.settings.interval_minutes, now=datetime.now(timezone.utc)),
+                      groups=views.describe_plan(plan, events, cals, zone()),
+                      golive=views.golive_preview(plan, cals, ctx.settings.write_allowlist),
+                      over_limit=plan.creates > ctx.settings.max_creates or plan.deletes > ctx.settings.max_deletes,
+                      allowlist=bool(ctx.settings.write_allowlist),
+                      copies=[(c.name, copies.get(c.id, 0)) for c in cals if c.is_target],
+                      run_groups=views.group_runs(runs)[:12], interval=ctx.settings.interval_minutes)
 
     @app.post("/run")
     async def run_now(allow_bulk: str = Form("")):
@@ -127,7 +147,12 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
     # calendars --------------------------------------------------------
     @app.get("/calendars", response_class=HTMLResponse)
     def calendars(request: Request, msg: str | None = None):
-        return render(request, "calendars.html", rows=ctx.store.calendar_rows(), accounts=ctx.store.accounts(), msg=msg)
+        from . import views
+
+        cals = ctx.store.calendars()
+        copies = views.copies_by_calendar(ctx.store.events_by_calendar(), ctx.store.install_id)
+        return render(request, "calendars.html", rows=ctx.store.calendar_rows(), accounts=ctx.store.accounts(), msg=msg,
+                      flows=views.flows(cals), copies=copies)
 
     @app.post("/calendars/{cal_id}")
     def edit_calendar(cal_id: int, role: str = Form(...), enabled: str = Form(""), skip_all_day: str = Form(""),
@@ -271,8 +296,10 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
     # activity / purge -------------------------------------------------
     @app.get("/activity", response_class=HTMLResponse)
     def activity(request: Request):
-        return render(request, "activity.html", runs=ctx.store.recent_runs(50), audit=ctx.store.recent_audit(300),
-                      cal_names={c.id: c.name for c in ctx.store.calendars()})
+        from . import views
+
+        cals = ctx.store.calendars()
+        return render(request, "activity.html", runs=views.describe_audit(ctx.store.recent_audit(600), ctx.store.events_by_calendar(), cals, zone()))
 
     @app.get("/purge", response_class=HTMLResponse)
     def purge_preview(request: Request, msg: str | None = None):
@@ -290,5 +317,26 @@ def create_app(ctx: Context, *, start_scheduler: bool = True, trusted_clients: s
         ctx.store.set_setting("dry_run", "1")  # stop syncing so copies don't come straight back
         deleted = purge(ctx.store, ctx.provider, ctx.settings, dry_run=False)
         return back("/", f"Purged {len(deleted)} copies. Mode switched to dry-run so they aren't recreated.")
+
+    # home-screen app ---------------------------------------------------
+    static = Path(__file__).parent / "static"
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"name": "calsync", "short_name": "calsync", "start_url": "/", "scope": "/", "display": "standalone",
+                             "background_color": "#f2f2f7", "theme_color": "#0a66c2",
+                             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                       {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]},
+                            media_type="application/manifest+json")
+
+    @app.get("/{name}.png", include_in_schema=False)
+    def icon(name: str):
+        from fastapi.responses import FileResponse
+
+        if name not in ("icon-180", "icon-192", "icon-512"):
+            raise HTTPException(404)
+        return FileResponse(static / f"{name}.png", media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
     return app

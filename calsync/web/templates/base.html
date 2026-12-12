@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="calsync">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
 <title>calsync</title>
 <style>
 :root{color-scheme:light dark;--fg:#1d1d1f;--muted:#6e6e73;--bg:#f2f2f7;--card:#fff;--line:#e5e5ea;--accent:#0a66c2;--warn:#b45309;--bad:#b91c1c;--tap:44px;--r:12px;
@@ -93,6 +96,81 @@ tbody tr:last-child td{border-bottom:0}
 .chip{display:inline-flex;align-items:center;font-size:.8rem;padding:.1rem .5rem;border-radius:99px;background:color-mix(in srgb,var(--fg) 7%,transparent);margin:.15rem .25rem 0 0}
 .freelist{font-size:.85rem;color:var(--muted);margin-top:.35rem}
 
+/* status hero */
+.hero{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem 1.25rem;margin-bottom:1rem;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--state)}
+.hero{--state:#30d158}.hero.st-dry{--state:var(--accent)}.hero.st-bad{--state:var(--bad)}.hero.st-idle{--state:var(--muted)}
+.hero-main{display:flex;gap:.75rem;align-items:flex-start}
+.hero-dot{width:.8rem;height:.8rem;border-radius:50%;background:var(--state);margin-top:.5rem;flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--state) 20%,transparent)}
+.hero h1{font-size:1.35rem;margin:0;line-height:1.3}
+.hero p{margin:.2rem 0 0}
+.stats{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+.stat{flex:1 1 7rem;background:var(--bg);border-radius:10px;padding:.55rem .75rem;min-width:0}
+.stat b{display:block;font-size:1.3rem;font-variant-numeric:tabular-nums}
+.stat span{display:block;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats-note{margin:.4rem 0 0}
+.golive{border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
+ul.plain{margin:.25rem 0 .5rem;padding-left:1.1rem}
+ul.plain li{margin:.2rem 0}
+.pill.small{font-size:.7rem;padding:0 .4rem;vertical-align:middle}
+
+/* grouped lists (plan, activity) */
+details.grp{border-top:1px solid var(--line)}
+details.grp:first-of-type{border-top:0}
+details>summary{list-style:none;cursor:pointer}
+details>summary::-webkit-details-marker{display:none}
+.grp>summary{display:flex;justify-content:space-between;align-items:center;gap:.75rem;min-height:var(--tap);padding:.35rem 0}
+.grp>summary::after{content:"›";color:var(--muted);font-size:1.3rem;transition:transform .15s;flex:none}
+.grp[open]>summary::after{transform:rotate(90deg)}
+.grp-name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.grp-count{color:var(--muted);font-size:.85rem;margin-left:auto;text-align:right}
+ul.items{list-style:none;margin:0 0 .6rem;padding:0}
+ul.items li{display:flex;gap:.6rem;align-items:flex-start;padding:.45rem 0;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.it-main{display:flex;flex-direction:column;min-width:0;flex:1}
+.it-title{overflow-wrap:anywhere}
+.verb{flex:none;font-size:.72rem;font-weight:600;padding:.1rem .45rem;border-radius:6px;margin-top:.15rem;background:color-mix(in srgb,var(--fg) 8%,transparent);white-space:nowrap}
+.v-add{background:color-mix(in srgb,#30d158 20%,transparent)}.v-remove{background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.v-move,.v-update{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+details.id{font-size:.75rem;color:var(--muted)}
+details.id>summary{display:inline}
+
+/* recent checks */
+ul.runs{list-style:none;margin:0;padding:0}
+ul.runs li{padding:.5rem 0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:.1rem 1rem;justify-content:space-between}
+ul.runs li:first-child{border-top:0}
+.run-when{color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
+.run-what{font-size:.9rem}
+ul.runs .err{width:100%;font-size:.85rem}
+ul.runs .err code{white-space:pre-wrap;display:block;margin-top:.25rem}
+details.more>summary h2{display:inline;margin:0}
+details.more>summary::after{content:" ›";color:var(--muted)}
+
+/* calendars */
+.cals>li.off .cal-name{color:var(--muted)}
+.cals form{margin:0}
+.seg{display:flex;border:0;margin:.6rem 0 0;padding:2px;background:var(--bg);border-radius:10px;gap:2px}
+.seg label{flex:1;position:relative}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:38px;padding:0 .4rem;border-radius:8px;font-size:.88rem;font-weight:500;color:var(--muted);text-align:center}
+.seg input:checked+span{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg input:disabled+span{opacity:.4}
+.seg input:focus-visible+span{outline:2px solid var(--accent)}
+.flow{font-size:.88rem;color:var(--muted);margin:.5rem 0 .25rem}
+.flow b{color:var(--fg);font-weight:500}
+.switch{position:relative;display:inline-block;width:51px;height:31px;flex:none}
+.switch input{opacity:0;width:100%;height:100%;margin:0;position:absolute;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;background:color-mix(in srgb,var(--fg) 18%,transparent);border-radius:99px;transition:background .2s}
+.switch span::before{content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch input:checked+span{background:#30d158}
+.switch input:checked+span::before{transform:translateX(20px)}
+.switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+details.opts>summary{color:var(--accent);font-size:.9rem;min-height:36px;display:flex;align-items:center}
+details.opts{margin-top:.1rem}
+.field{display:flex;flex-direction:column;gap:.3rem;margin:.4rem 0 .6rem}
+.field input{width:100%;max-width:22rem}
+.saved{font-size:.8rem;color:#248a3d;min-height:1em;display:block}
+.js .nojs-only{display:none}
+
 /* phones */
 @media (max-width:640px){
   body{font-size:16px}
@@ -101,7 +179,8 @@ tbody tr:last-child td{border-bottom:0}
   nav::-webkit-scrollbar{display:none}
   nav a{flex:1;justify-content:center;padding:0 .5rem}
   main{margin-top:.75rem;padding-left:calc(.75rem + var(--sal));padding-right:calc(.75rem + var(--sar))}
-  .card{padding:1rem;border-radius:14px}
+  .card,.hero{padding:1rem;border-radius:14px}
+  .hero h1{font-size:1.2rem}
   .actions>form,.actions>form>button,.actions>.btn{flex:1 1 100%;width:100%}
   .confirm input,.confirm button{flex:1 1 100%;max-width:none}
   .cal-settings{flex-direction:column;align-items:stretch;gap:0}
@@ -135,7 +214,6 @@ tbody tr:last-child td{border-bottom:0}
     <a href="/week" {{ 'aria-current=page' if path == '/week' }}>Week</a>
     <a href="/calendars" {{ 'aria-current=page' if path.startswith('/calendars') or path.startswith('/accounts') }}>Calendars</a>
     <a href="/activity" {{ 'aria-current=page' if path == '/activity' }}>Activity</a>
-    <a href="/purge" {{ 'aria-current=page' if path == '/purge' }}>Purge</a>
   </nav>
   <span class="mode">{% if dry_run %}<span class="pill dry">DRY-RUN</span>{% else %}<span class="pill live">LIVE</span>{% endif %}</span>
 </header>
@@ -161,6 +239,25 @@ tbody tr:last-child td{border-bottom:0}
       var b=e.submitter||f.querySelector('button');if(!b)return;
       setTimeout(function(){b.disabled=true;if(b.dataset.busy){b.dataset.label=b.textContent;b.textContent=b.dataset.busy;}},0);
     });
+  });
+  // Calendar settings save as you change them.
+  document.documentElement.classList.add('js');
+  document.querySelectorAll('form.autosave').forEach(function(f){
+    var out=f.querySelector('.saved'),t;
+    function save(){
+      clearTimeout(t);out.textContent='Saving…';
+      fetch(f.action,{method:'POST',body:new FormData(f),credentials:'same-origin'}).then(function(r){
+        out.textContent=r.ok?'Saved. Applies on the next check.':'Could not save ('+r.status+')';
+        if(r.ok){var on=f.querySelector('input[name=enabled]').checked;f.closest('li').classList.toggle('off',!on);}
+        t=setTimeout(function(){out.textContent='';},4000);
+      }).catch(function(){out.textContent='Could not save (offline?)';});
+    }
+    f.addEventListener('change',function(e){
+      if(e.target.name==='role'||e.target.name==='enabled'){  // flow lines depend on these: reload to redraw them
+        fetch(f.action,{method:'POST',body:new FormData(f),credentials:'same-origin'}).then(function(r){location.replace('/calendars?msg='+encodeURIComponent(r.ok?'Saved. Applies on the next check.':'Could not save ('+r.status+')'));});
+        return;}
+      save();});
+    f.addEventListener('submit',function(e){e.preventDefault();save();});
   });
   // Re-enable if the page comes back from the back/forward cache.
   addEventListener('pageshow',function(e){if(e.persisted)document.querySelectorAll('button[disabled]').forEach(function(b){b.disabled=false;if(b.dataset.label)b.textContent=b.dataset.label;});});
